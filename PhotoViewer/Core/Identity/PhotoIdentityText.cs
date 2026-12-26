@@ -30,13 +30,25 @@ internal static class PhotoIdentityText
     internal static string? NormalizeTrim(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    /// <summary>主文件名去路径、去扩展名后小写；空值返回 null。</summary>
-    internal static string? NormalizeStem(string? value)
+    /// <summary>
+    /// 原始文件名进入领域时只剥离一次路径与最后一级扩展名，再统一小写；空值返回 null。
+    /// 多点文件名（如 <c>DSC.001.jpg</c>）得到 <c>dsc.001</c>，保留点号后缀。
+    /// </summary>
+    internal static string? ExtractStemFromFileName(string? fileName)
     {
-        if (string.IsNullOrWhiteSpace(value)) return null;
-        var stem = Path.GetFileNameWithoutExtension(Path.GetFileName(value.Trim()));
+        if (string.IsNullOrWhiteSpace(fileName)) return null;
+        var name = Path.GetFileName(fileName.Trim());
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var stem = Path.GetFileNameWithoutExtension(name);
         return string.IsNullOrWhiteSpace(stem) ? null : stem.ToLowerInvariant();
     }
+
+    /// <summary>
+    /// 已提取的主文件名只做 trim + 小写；空值返回 null。
+    /// 对已规范化的 <c>OriginalStem</c> 与别名必须幂等，不得再次剥离扩展名或点号后缀。
+    /// </summary>
+    internal static string? NormalizeStem(string? value)
+        => NormalizeTrim(value)?.ToLowerInvariant();
 
     /// <summary>拍摄墙钟只保留到秒并统一为 <see cref="DateTimeKind.Unspecified"/>，时区偏移单独承载。</summary>
     internal static DateTime? NormalizeWallTime(DateTime? value)

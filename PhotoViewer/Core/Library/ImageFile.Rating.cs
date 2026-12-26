@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Identity;
+using PhotoViewer.Core.Storage;
 using ReactiveUI;
 
 namespace PhotoViewer.Core.Library;
@@ -86,6 +87,8 @@ public partial class ImageFile
         var index = sidecarIndex ?? RatingSidecarIndex;
         try
         {
+            // 快速打开阶段一先补齐已观察修订：后续评分写前保护的基线不依赖阶段二/三完成。
+            await EnsureObservedContentRevisionAsync(version, cancellationToken).ConfigureAwait(false);
             var (embedded, sources, readIndexVersion) = await Task.Run(
                 () => ReadRatingSourcesWithIndexGuardAsync(
                     index, FolderAccessToken.CanBeCanceled, cancellationToken),
@@ -108,6 +111,34 @@ public partial class ImageFile
         catch (Exception ex)
         {
             Log.LogWarning(ex, "Failed to load rating ({Name})", Name);
+        }
+    }
+
+    /// <summary>
+    /// 若尚未观察内容修订则读取基本属性并回填（优先复用枚举快照，避免额外 I/O）；
+    /// 属性探测失败不影响评分读取，只记日志。
+    /// </summary>
+    private async Task EnsureObservedContentRevisionAsync(int version, CancellationToken cancellationToken)
+    {
+        if (ObservedContentRevision != null) return;
+        try
+        {
+            StorageItemBasicProperties properties;
+            if (File.TryGetEnumeratedBasicProperties() is { } enumerated)
+                properties = enumerated;
+            else
+                properties = await File.GetBasicPropertiesAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (properties.Exists && IsCurrentMetadataVersion(version))
+                SetObservedContentRevision(properties.Revision);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Failed to load basic properties for revision ({Name})", Name);
         }
     }
 

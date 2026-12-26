@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using PhotoViewer.Core.Exif;
@@ -31,6 +32,7 @@ internal static class RatingSyncChecks
         var dir = Path.Combine(root, "rating-sync");
         Directory.CreateDirectory(dir);
         UiDispatcher.Initialize(new InlineDispatcher());
+        c.True("星级数据库产品入口保持关闭", !FeatureExposurePolicy.IsRatingDatabaseAvailable);
 
         int startPassed = c.Passed;
 
@@ -38,6 +40,7 @@ internal static class RatingSyncChecks
         // 避免同一张真实 RAW 的既有身份别名干扰 L3 改名归并断言。
         await CheckRenamedCrossFolderAsync(c, dir);
         await CheckSidecarCreationAndSafeUpdateAsync(c, dir);
+        await CheckAtomicCreateExecutorRejectionAsync(c, dir);
         await CheckConflictPoliciesAsync(c, dir);
         await CheckRowFiltersAsync(c, dir);
         await CheckAmbiguousAndUnidentifiableAsync(c, dir);
@@ -45,6 +48,9 @@ internal static class RatingSyncChecks
         await CheckCancellationAsync(c, dir);
         await CheckViewModelIntegrationAsync(c, dir);
         await CheckExplicitRefreshInvalidatesIoCacheAsync(c, dir);
+        await CheckStalePlanAndConflictValidationAsync(c, dir);
+        await CheckFailureTruthAndInvalidationAsync(c, dir);
+        await CheckDiskWriteTrackerCoverageAsync(c, dir);
 
         Console.WriteLine();
         Console.WriteLine($"  星级同步新增 {c.Passed - startPassed} 项断言");
@@ -97,7 +103,7 @@ internal static class RatingSyncChecks
 
     private static async Task CheckSidecarCreationAndSafeUpdateAsync(Checks c, string root)
     {
-        c.Section("场景 3：无内嵌 XMP 包的 .xmp 新建与安全原位更新");
+        c.Section("场景 3：无内嵌 XMP 包的 .xmp 新建、显式授权与安全原位更新");
         var workDir = CreateSubDir(root, "sidecar-create-update");
         var tiff = Path.Combine(workDir, "no-xmp.tif");
         var source = await File.ReadAllBytesAsync("Fixtures/raw/A7C01495.ARW");
@@ -118,6 +124,7 @@ internal static class RatingSyncChecks
         var folder = new LocalFolderRef(workDir);
         var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
         var visibleColumn = FindFormatColumn(workspace, folder, "TIF");
+        var sidecarPath = Path.Combine(workDir, "no-xmp.xmp");
 
         // 1) 未允许新建 sidecar：规划为 UnsupportedNoXmpPacket，执行零写。
         await PhotoLibraryDatabase.SetRatingAsync(assetId, 4, RatingOriginKind.Manual);
@@ -132,42 +139,89 @@ internal static class RatingSyncChecks
         var blocked = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
         c.Equal("未允许新建 sidecar 时不执行任何写入", 0, blocked.SucceededCount);
         c.Bytes("未允许新建 sidecar 时原文件字节不变", stripped, await File.ReadAllBytesAsync(tiff));
-        c.True("未允许新建 sidecar 时不生成 .xmp", !File.Exists(Path.Combine(workDir, "no-xmp.xmp")));
+        c.True("未允许新建 sidecar 时不生成 .xmp", !File.Exists(sidecarPath));
 
-        // 2) 允许新建 + FillMissingOnly + 标准 0：不创建无意义的 0 星 .xmp。
+        // 2) 只勾选内嵌 TIF 列、未勾选 XMP 列：即使允许新建也不得经内嵌列间接创建 .xmp。
+        workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
+        row = workspace.Rows.Single();
+        standard = FindDatabaseColumn(workspace);
+        plan = BuildPlan(workspace, standard, [visibleColumn],
+            RatingSyncConflictPolicy.FillMissingOnly, allowCreateSidecar: true);
+        cellPlan = plan.GetCellPlan(row.RowId, visibleColumn.Id);
+        c.Equal("未勾选 XMP 列时内嵌列规划为 UnsupportedNoXmpPacket",
+            RatingSyncCellActionKind.UnsupportedNoXmpPacket, cellPlan?.Action);
+        c.True("未勾选 XMP 列时不生成 CreateSidecarFallback",
+            cellPlan?.Action != RatingSyncCellActionKind.CreateSidecarFallback);
+        var unauthorizedCreate = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+        c.Equal("未勾选 XMP 列时不执行创建", 0, unauthorizedCreate.SucceededCount);
+        c.True("未勾选 XMP 列时不生成 .xmp", !File.Exists(sidecarPath));
+        c.Bytes("未勾选 XMP 列时原文件字节不变", stripped, await File.ReadAllBytesAsync(tiff));
+
+        // 3) 已有 .xmp 但只勾选 TIF 列：禁止经内嵌列间接更新 sidecar，已有 .xmp 字节完全不变。
+        const string title = "西湖晨雾";
+        var titledSidecar = AddDcTitle(MinimalXmpSidecarBuilder.BuildBytes(2), title);
+        await File.WriteAllBytesAsync(sidecarPath, titledSidecar);
+        await PhotoLibraryDatabase.SetRatingAsync(assetId, 5, RatingOriginKind.Manual);
+        workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
+        row = workspace.Rows.Single();
+        standard = FindDatabaseColumn(workspace);
+        plan = BuildPlan(workspace, standard, [visibleColumn],
+            RatingSyncConflictPolicy.OverwriteTarget, allowCreateSidecar: true);
+        cellPlan = plan.GetCellPlan(row.RowId, visibleColumn.Id);
+        c.Equal("已有 .xmp 且未勾选 XMP 列时规划为 UnsupportedNoXmpPacket",
+            RatingSyncCellActionKind.UnsupportedNoXmpPacket, cellPlan?.Action);
+        c.True("已有 .xmp 且未勾选 XMP 列时不生成 UpdateExistingSidecarFallback",
+            cellPlan?.Action != RatingSyncCellActionKind.UpdateExistingSidecarFallback);
+        var unauthorizedUpdate = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+        c.Equal("未勾选 XMP 列时原位更新执行 0 项", 0, unauthorizedUpdate.SucceededCount);
+        c.Bytes("未勾选 XMP 列时已有 .xmp 字节完全不变", titledSidecar, await File.ReadAllBytesAsync(sidecarPath));
+        c.Bytes("未勾选 XMP 列时原文件字节仍不变", stripped, await File.ReadAllBytesAsync(tiff));
+
+        // 4) 同时显式勾选 TIF 与 XMP 列：允许新建 + FillMissingOnly + 标准 0 不创建无意义的 0 星 .xmp。
+        File.Delete(sidecarPath);
         await PhotoLibraryDatabase.SetRatingAsync(assetId, 0, RatingOriginKind.Manual);
         workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
         row = workspace.Rows.Single();
         standard = FindDatabaseColumn(workspace);
-        plan = BuildPlan(workspace, standard, [visibleColumn],
+        visibleColumn = FindFormatColumn(workspace, folder, "TIF");
+        var sidecarColumn = FindSidecarColumn(workspace, folder);
+        plan = BuildPlan(workspace, standard, [visibleColumn, sidecarColumn],
             RatingSyncConflictPolicy.FillMissingOnly, allowCreateSidecar: true);
-        cellPlan = plan.GetCellPlan(row.RowId, visibleColumn.Id);
-        c.True("标准 0 星时不创建 0 星 .xmp", cellPlan?.IsExecutable == false);
-        c.Equal("标准 0 星规划为已同步", RatingSyncCellActionKind.AlreadySynced, cellPlan?.Action);
+        var tifPlan = plan.GetCellPlan(row.RowId, visibleColumn.Id);
+        var xmpPlan = plan.GetCellPlan(row.RowId, sidecarColumn.Id);
+        c.Equal("标准 0 星 TIF 回退规划为已同步", RatingSyncCellActionKind.AlreadySynced, tifPlan?.Action);
+        c.Equal("标准 0 星 XMP 列规划为已同步", RatingSyncCellActionKind.AlreadySynced, xmpPlan?.Action);
         var noop = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
         c.Equal("标准 0 星不执行写入", 0, noop.SucceededCount);
-        c.True("标准 0 星仍不生成 .xmp", !File.Exists(Path.Combine(workDir, "no-xmp.xmp")));
+        c.True("标准 0 星仍不生成 .xmp", !File.Exists(sidecarPath));
         c.Bytes("标准 0 星原文件字节不变", stripped, await File.ReadAllBytesAsync(tiff));
 
-        // 3) 标准 4 星：预览 +XMP → ★4，原子新建最小 sidecar，原文件字节完全不变。
+        // 5) 标准 4 星 + 两列均勾选：去重后物理 .xmp 只创建一次，原文件字节完全不变。
         await PhotoLibraryDatabase.SetRatingAsync(assetId, 4, RatingOriginKind.Manual);
-        workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
+        var countingFolder = new WrappedFolderRef(new LocalFolderRef(workDir));
+        c.Equal("WrappedFolderRef 转发本地 AtomicCreate 能力",
+            StorageCapability.Supported, countingFolder.Capabilities.AtomicCreate);
+        workspace = await RatingSyncWorkspaceBuilder.BuildAsync([countingFolder]);
         row = workspace.Rows.Single();
         standard = FindDatabaseColumn(workspace);
-        plan = BuildPlan(workspace, standard, [visibleColumn],
+        visibleColumn = FindFormatColumn(workspace, countingFolder, "TIF");
+        sidecarColumn = FindSidecarColumn(workspace, countingFolder);
+        plan = BuildPlan(workspace, standard, [visibleColumn, sidecarColumn],
             RatingSyncConflictPolicy.FillMissingOnly, allowCreateSidecar: true);
-        cellPlan = plan.GetCellPlan(row.RowId, visibleColumn.Id);
-        c.Equal("标准 4 星规划为新建 sidecar", RatingSyncCellActionKind.CreateSidecarFallback, cellPlan?.Action);
-        c.True("标准 4 星预览含 +XMP", cellPlan?.PreviewBadge.Contains("+XMP", StringComparison.Ordinal) == true,
-            cellPlan?.PreviewBadge ?? "缺失");
-        c.True("标准 4 星预览含目标星级", cellPlan?.PreviewBadge.Contains("★4", StringComparison.Ordinal) == true,
-            cellPlan?.PreviewBadge ?? "缺失");
+        tifPlan = plan.GetCellPlan(row.RowId, visibleColumn.Id);
+        xmpPlan = plan.GetCellPlan(row.RowId, sidecarColumn.Id);
+        c.Equal("标准 4 星 TIF 回退规划为新建 sidecar", RatingSyncCellActionKind.CreateSidecarFallback, tifPlan?.Action);
+        c.Equal("标准 4 星 XMP 列规划为新建 sidecar", RatingSyncCellActionKind.CreateSidecar, xmpPlan?.Action);
+        c.True("标准 4 星预览含 +XMP", tifPlan?.PreviewBadge.Contains("+XMP", StringComparison.Ordinal) == true,
+            tifPlan?.PreviewBadge ?? "缺失");
+        c.True("标准 4 星预览含目标星级", tifPlan?.PreviewBadge.Contains("★4", StringComparison.Ordinal) == true,
+            tifPlan?.PreviewBadge ?? "缺失");
         var created = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
-        c.Equal("新建 sidecar 成功 1 项", 1, created.SucceededCount);
+        c.Equal("两列均勾选时去重只执行 1 项", 1, created.SucceededCount);
         c.Equal("新建 sidecar 计数为 1", 1, created.CreatedSidecarCount);
+        c.Equal("物理 .xmp 只创建一次", 1, countingFolder.CreateWithContentCalls);
         c.Equal("新建 sidecar 后原文件 SHA-256 不变", originalHash, await Sha256Async(tiff));
 
-        var sidecarPath = Path.Combine(workDir, "no-xmp.xmp");
         c.True("同目录生成 <stem>.xmp", File.Exists(sidecarPath));
         var sidecarBytes = await File.ReadAllBytesAsync(sidecarPath);
         c.Bytes("新建 .xmp 为最小 canonical 包", MinimalXmpSidecarBuilder.BuildBytes(4), sidecarBytes);
@@ -187,8 +241,7 @@ internal static class RatingSyncChecks
         c.Equal("新建 .xmp 回读 4 星", 4,
             XmpRatingReader.ReadPacket(sidecarBytes, XmpRatingSource.Sidecar).Value);
 
-        // 4) 附加 dc:title 后标准 5 星覆盖：安全原位更新星级，额外元数据原样保留。
-        const string title = "西湖晨雾";
+        // 6) 附加 dc:title 后标准 5 星覆盖 + 两列均勾选：安全原位更新一次，额外元数据原样保留。
         var titled = AddDcTitle(sidecarBytes, title);
         await File.WriteAllBytesAsync(sidecarPath, titled);
         c.True("原位更新前 .xmp 含 dc:title", Encoding.UTF8.GetString(titled).Contains(title, StringComparison.Ordinal));
@@ -196,19 +249,74 @@ internal static class RatingSyncChecks
         workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
         row = workspace.Rows.Single();
         standard = FindDatabaseColumn(workspace);
-        plan = BuildPlan(workspace, standard, [visibleColumn],
+        visibleColumn = FindFormatColumn(workspace, folder, "TIF");
+        sidecarColumn = FindSidecarColumn(workspace, folder);
+        plan = BuildPlan(workspace, standard, [visibleColumn, sidecarColumn],
             RatingSyncConflictPolicy.OverwriteTarget, allowCreateSidecar: true);
-        cellPlan = plan.GetCellPlan(row.RowId, visibleColumn.Id);
-        c.Equal("已有 .xmp 走安全原位更新", RatingSyncCellActionKind.UpdateExistingSidecarFallback, cellPlan?.Action);
+        tifPlan = plan.GetCellPlan(row.RowId, visibleColumn.Id);
+        xmpPlan = plan.GetCellPlan(row.RowId, sidecarColumn.Id);
+        c.Equal("已有 .xmp TIF 回退规划为安全原位更新",
+            RatingSyncCellActionKind.UpdateExistingSidecarFallback, tifPlan?.Action);
+        c.Equal("已有 .xmp XMP 列规划为原位写入", RatingSyncCellActionKind.WriteSidecar, xmpPlan?.Action);
         var updated = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
-        c.Equal("原位更新成功 1 项", 1, updated.SucceededCount);
+        c.Equal("两列均勾选时原位更新去重只执行 1 项", 1, updated.SucceededCount);
         c.Equal("原位更新未新建 sidecar", 0, updated.CreatedSidecarCount);
+        var updateLogs = await PhotoLibraryDatabase.GetSyncLogByBatchAsync(updated.BatchId);
+        c.Equal("原位更新物理 .xmp 只写一次（审计仅 1 条）", 1, updateLogs.Count);
         var updatedBytes = await File.ReadAllBytesAsync(sidecarPath);
         c.Equal("原位更新后 .xmp 回读 5 星", 5,
             XmpRatingReader.ReadPacket(updatedBytes, XmpRatingSource.Sidecar).Value);
         c.True("原位更新保留 dc:title",
             Encoding.UTF8.GetString(updatedBytes).Contains(title, StringComparison.Ordinal));
         c.Equal("原位更新后原文件 SHA-256 不变", originalHash, await Sha256Async(tiff));
+    }
+
+    // ------------------------------------------------------------------ 场景 3b：AtomicCreate 执行前拒绝
+
+    private static async Task CheckAtomicCreateExecutorRejectionAsync(Checks c, string root)
+    {
+        c.Section("场景 3b：AtomicCreate 为 Unknown/Unsupported 时执行器拒绝新建 sidecar");
+        var baseDir = CreateSubDir(root, "atomic-create-guard");
+
+        foreach (var (name, capability, subSec) in new (string, StorageCapability, string)[]
+        {
+            ("unknown", StorageCapability.Unknown, "840"),
+            ("unsupported", StorageCapability.Unsupported, "841"),
+        })
+        {
+            var (dir, photoPath) = await PrepareCreateSidecarTargetAsync(
+                c, baseDir, "guard-" + name, subSec);
+            var folder = new CapabilityToggleFolderRef(new LocalFolderRef(dir));
+            c.Equal($"执行器拒绝 {name} 能力目录初始转发本地 AtomicCreate",
+                StorageCapability.Supported, folder.Capabilities.AtomicCreate);
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
+            var row = workspace.Rows.Single();
+            var standard = FindDatabaseColumn(workspace);
+            var xmpColumn = FindSidecarColumn(workspace, folder);
+            var plan = BuildPlan(workspace, standard, [xmpColumn],
+                RatingSyncConflictPolicy.FillMissingOnly, allowCreateSidecar: true);
+            c.Equal($"{name} 能力目录执行前规划为新建 sidecar",
+                RatingSyncCellActionKind.CreateSidecar, plan.GetCellPlan(row.RowId, xmpColumn.Id)?.Action);
+
+            folder.AtomicCreateOverride = capability;
+            c.Equal($"{name} 能力目录执行前 AtomicCreate 为 {capability}",
+                capability, folder.Capabilities.AtomicCreate);
+
+            var sidecarPath = Path.Combine(dir, "color-srgb.xmp");
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            c.Equal($"{name} 能力目录执行拒绝新建 sidecar 成功项为 0", 0, result.SucceededCount);
+            c.Equal($"{name} 能力目录执行拒绝新建 sidecar 失败 1 项", 1, result.FailedCount);
+            c.True($"{name} 能力目录执行报告失败原因",
+                result.Outcomes.Any(outcome => !outcome.Succeeded
+                    && !outcome.Canceled
+                    && !string.IsNullOrEmpty(outcome.Error)));
+            c.Equal($"{name} 能力目录未调用 CreateFileWithContentAsync", 0, folder.CreateWithContentCalls);
+            c.Equal($"{name} 能力目录未调用 CreateFileAsync", 0, folder.CreateFileCalls);
+            c.True($"{name} 能力目录未产生任何可见新文件",
+                Directory.GetFiles(dir).Length == 1 && File.Exists(photoPath));
+            c.True($"{name} 能力目录未生成 sidecar", !File.Exists(sidecarPath), "出现 " + sidecarPath);
+            c.NoTempArtifacts($"{name} 能力目录无 .tmp/.bak 残留", dir);
+        }
     }
 
     // ------------------------------------------------------------------ 场景 4a：三档冲突策略
@@ -668,6 +776,28 @@ internal static class RatingSyncChecks
             column.ScopeId == folder.StorageId.Value
             && column.Kind == RatingSyncColumnKind.EmbeddedFormat
             && string.Equals(column.FormatTag, formatTag, StringComparison.OrdinalIgnoreCase));
+
+    private static RatingSyncColumn FindSidecarColumn(
+        RatingSyncWorkspace workspace,
+        IFolderRef folder) =>
+        workspace.AllColumns.Single(column =>
+            column.ScopeId == folder.StorageId.Value
+            && column.Kind == RatingSyncColumnKind.SidecarXmp);
+
+    private static async Task<(LocalFolderRef Folder, string Path)> CreateSingleHeicAsync(
+        Checks c,
+        string baseDir,
+        string name,
+        DateTime wallTime,
+        string subSec,
+        int rating)
+    {
+        var dir = CreateSubDir(baseDir, name);
+        var path = Path.Combine(dir, "color-srgb.heic");
+        await CreateIdentifiableHeicAsync(c, "Fixtures/heif/color-srgb.heic", path, wallTime, subSec);
+        await WriteEmbeddedAsync(path, rating);
+        return (new LocalFolderRef(dir), path);
+    }
 
     private static async Task<(IFolderRef FolderA, IFolderRef FolderB, string PathA, string PathB)> CreateTwoFolderHeicAsync(
         Checks c,
@@ -1278,6 +1408,483 @@ internal static class RatingSyncChecks
             && await IoMetadataCacheDatabase.ReadAsync(sidecar.StorageId.Value, 1, 1) == null);
     }
 
+    // ------------------------------------------------------------------ 过期计划与冲突复核
+
+    private static async Task CheckStalePlanAndConflictValidationAsync(Checks c, string root)
+    {
+        c.Section("场景 7：过期计划与冲突策略写入前复核");
+        var baseDir = CreateSubDir(root, "stale-plan-validation");
+
+        // 1) FillMissingOnly：标准 4★、目标 0★，规划后外部把目标改成 5★，旧计划不得覆盖。
+        {
+            var (folderA, folderB, _, pathB) = await CreateTwoFolderHeicAsync(
+                c, baseDir, "fill-missing-stale", 4, 0, HeicTimeFor("fill-missing-stale"), "801");
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folderA, folderB]);
+            var row = workspace.Rows.Single();
+            var standard = FindFormatColumn(workspace, folderA, "HEIC");
+            var target = FindFormatColumn(workspace, folderB, "HEIC");
+            var plan = BuildPlan(workspace, standard, [target],
+                RatingSyncConflictPolicy.FillMissingOnly, allowCreateSidecar: false);
+            c.Equal("FillMissingOnly 旧计划待写", RatingSyncCellActionKind.WriteEmbedded,
+                plan.GetCellPlan(row.RowId, target.Id)?.Action);
+            await WriteEmbeddedAsync(pathB, 5);
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            c.Equal("FillMissingOnly 目标外部变化后磁盘保持 5★", 5, (await ReadEmbeddedAsync(pathB)).Value);
+            c.Equal("FillMissingOnly 过期计划成功项为 0", 0, result.SucceededCount);
+            c.True("FillMissingOnly 过期计划报告失败",
+                result.FailedCount == 1
+                && result.Outcomes.Any(outcome => !outcome.Succeeded && !string.IsNullOrEmpty(outcome.Error)));
+        }
+
+        // 2) KeepHigherRating：标准 4★、目标 2★，规划后外部把目标改成 5★，旧计划不得覆盖。
+        {
+            var (folderA, folderB, _, pathB) = await CreateTwoFolderHeicAsync(
+                c, baseDir, "keep-higher-stale", 4, 2, HeicTimeFor("keep-higher-stale"), "802");
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folderA, folderB]);
+            var row = workspace.Rows.Single();
+            var standard = FindFormatColumn(workspace, folderA, "HEIC");
+            var target = FindFormatColumn(workspace, folderB, "HEIC");
+            var plan = BuildPlan(workspace, standard, [target],
+                RatingSyncConflictPolicy.KeepHigherRating, allowCreateSidecar: false);
+            c.Equal("KeepHigherRating 旧计划待写", RatingSyncCellActionKind.WriteEmbedded,
+                plan.GetCellPlan(row.RowId, target.Id)?.Action);
+            await WriteEmbeddedAsync(pathB, 5);
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            c.Equal("KeepHigherRating 目标外部变化后磁盘保持 5★", 5, (await ReadEmbeddedAsync(pathB)).Value);
+            c.Equal("KeepHigherRating 过期计划成功项为 0", 0, result.SucceededCount);
+            c.Equal("KeepHigherRating 过期计划失败 1 项", 1, result.FailedCount);
+        }
+
+        // 3) 标准来源 4★ -> 1★：旧计划按过期中止，不写目标。
+        {
+            var (folderA, folderB, pathA, pathB) = await CreateTwoFolderHeicAsync(
+                c, baseDir, "standard-changed", 4, 2, HeicTimeFor("standard-changed"), "803");
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folderA, folderB]);
+            var row = workspace.Rows.Single();
+            var standard = FindFormatColumn(workspace, folderA, "HEIC");
+            var target = FindFormatColumn(workspace, folderB, "HEIC");
+            var plan = BuildPlan(workspace, standard, [target],
+                RatingSyncConflictPolicy.OverwriteTarget, allowCreateSidecar: false);
+            c.Equal("标准来源变化前规划为写入", RatingSyncCellActionKind.WriteEmbedded,
+                plan.GetCellPlan(row.RowId, target.Id)?.Action);
+            await WriteEmbeddedAsync(pathA, 1);
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            c.Equal("标准来源外部变化后目标保持 2★", 2, (await ReadEmbeddedAsync(pathB)).Value);
+            c.Equal("标准来源外部变化后成功项为 0", 0, result.SucceededCount);
+            c.Equal("标准来源外部变化后失败 1 项", 1, result.FailedCount);
+        }
+
+        // 4) 同路径目标照片被替换：旧计划按过期中止，新文件字节保持原样。
+        {
+            var (folderA, folderB, _, pathB) = await CreateTwoFolderHeicAsync(
+                c, baseDir, "target-replaced", 4, 0, HeicTimeFor("target-replaced"), "804");
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folderA, folderB]);
+            var row = workspace.Rows.Single();
+            var standard = FindFormatColumn(workspace, folderA, "HEIC");
+            var target = FindFormatColumn(workspace, folderB, "HEIC");
+            var plan = BuildPlan(workspace, standard, [target],
+                RatingSyncConflictPolicy.OverwriteTarget, allowCreateSidecar: false);
+            await CreateIdentifiableHeicAsync(
+                c, "Fixtures/heif/color-srgb.heic", pathB, HeicTimeFor("target-replacement"), "805");
+            var replacedBytes = await File.ReadAllBytesAsync(pathB);
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            c.Bytes("同路径目标替换后旧计划不覆盖新文件", replacedBytes, await File.ReadAllBytesAsync(pathB));
+            c.Equal("同路径目标替换后成功项为 0", 0, result.SucceededCount);
+            c.Equal("同路径目标替换后失败 1 项", 1, result.FailedCount);
+        }
+
+        // 5) 同路径标准来源被替换为另一张照片且星级仍为 4★：身份变化同样中止旧计划。
+        {
+            var (folderA, folderB, pathA, pathB) = await CreateTwoFolderHeicAsync(
+                c, baseDir, "standard-replaced", 4, 0, HeicTimeFor("standard-replaced"), "806");
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folderA, folderB]);
+            var row = workspace.Rows.Single();
+            var standard = FindFormatColumn(workspace, folderA, "HEIC");
+            var target = FindFormatColumn(workspace, folderB, "HEIC");
+            var plan = BuildPlan(workspace, standard, [target],
+                RatingSyncConflictPolicy.OverwriteTarget, allowCreateSidecar: false);
+            await CreateIdentifiableHeicAsync(
+                c, "Fixtures/heif/color-srgb.heic", pathA, HeicTimeFor("standard-replacement"), "807");
+            await WriteEmbeddedAsync(pathA, 4);
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            c.Equal("标准来源同路径换片后目标保持 0★", 0, (await ReadEmbeddedAsync(pathB)).Value);
+            c.Equal("标准来源同路径换片后成功项为 0", 0, result.SucceededCount);
+            c.Equal("标准来源同路径换片后失败 1 项", 1, result.FailedCount);
+        }
+
+        // 6) DB 修订冲突：预览时库中 2★，预览后外部写入 5★，旧计划不得覆盖。
+        {
+            var (folder, path) = await CreateSingleHeicAsync(
+                c, baseDir, "db-revision-existing", HeicTimeFor("db-revision-existing"), "810", 3);
+            var probe = await ExifLoader.LoadIdentityProbeAsync(new LocalFileRef(path));
+            var asset = await PhotoLibraryDatabase.ResolveAssetAsync(probe!.Value.Identity);
+            c.True("DB 修订冲突样例可入库", asset.HasAsset);
+            await PhotoLibraryDatabase.SetRatingAsync(asset.AssetId!, 2, RatingOriginKind.Manual);
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
+            var row = workspace.Rows.Single();
+            var standard = FindFormatColumn(workspace, folder, "HEIC");
+            var database = FindDatabaseColumn(workspace);
+            var plan = BuildPlan(workspace, standard, [database],
+                RatingSyncConflictPolicy.OverwriteTarget, allowCreateSidecar: false);
+            c.Equal("DB 既有记录规划为写库", RatingSyncCellActionKind.WriteDatabase,
+                plan.GetCellPlan(row.RowId, database.Id)?.Action);
+            await PhotoLibraryDatabase.SetRatingAsync(asset.AssetId!, 5, RatingOriginKind.Manual);
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            var stored = await PhotoLibraryDatabase.GetRatingAsync(asset.AssetId!);
+            c.Equal("DB 修订变化后库中保持 5★", 5, stored?.Value);
+            c.Equal("DB 修订冲突成功项为 0", 0, result.SucceededCount);
+            c.Equal("DB 修订冲突失败 1 项", 1, result.FailedCount);
+            c.True("DB 修订冲突报告外部修改原因",
+                result.Outcomes.Any(outcome => !outcome.Succeeded
+                    && outcome.Error?.Contains("预览后已被外部修改", StringComparison.Ordinal) == true),
+                result.Outcomes.FirstOrDefault()?.Error ?? "缺失");
+        }
+
+        // 7) DB 缺失冲突：预览时资产尚无星级记录，预览后外部建档，旧计划拒绝写入。
+        {
+            var (folder, path) = await CreateSingleHeicAsync(
+                c, baseDir, "db-revision-missing", HeicTimeFor("db-revision-missing"), "811", 4);
+            var probe = await ExifLoader.LoadIdentityProbeAsync(new LocalFileRef(path));
+            var asset = await PhotoLibraryDatabase.ResolveAssetAsync(probe!.Value.Identity);
+            c.True("DB 缺失冲突样例可入库", asset.HasAsset);
+            c.True("新资产初始无星级记录", await PhotoLibraryDatabase.GetRatingAsync(asset.AssetId!) is null);
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
+            var row = workspace.Rows.Single();
+            var standard = FindFormatColumn(workspace, folder, "HEIC");
+            var database = FindDatabaseColumn(workspace);
+            var plan = BuildPlan(workspace, standard, [database],
+                RatingSyncConflictPolicy.FillMissingOnly, allowCreateSidecar: false);
+            c.Equal("DB 缺失时规划为写库", RatingSyncCellActionKind.WriteDatabase,
+                plan.GetCellPlan(row.RowId, database.Id)?.Action);
+            await PhotoLibraryDatabase.SetRatingAsync(asset.AssetId!, 5, RatingOriginKind.Manual);
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            var stored = await PhotoLibraryDatabase.GetRatingAsync(asset.AssetId!);
+            c.Equal("DB 外部建档后保持 5★", 5, stored?.Value);
+            c.Equal("DB 缺失冲突成功项为 0", 0, result.SucceededCount);
+            c.Equal("DB 缺失冲突失败 1 项", 1, result.FailedCount);
+            c.True("DB 缺失冲突报告外部修改原因",
+                result.Outcomes.Any(outcome => !outcome.Succeeded
+                    && outcome.Error?.Contains("预览后已被外部修改", StringComparison.Ordinal) == true),
+                result.Outcomes.FirstOrDefault()?.Error ?? "缺失");
+        }
+
+        // 8) 新建 sidecar 前磁盘上外部出现同名大小写变体：旧新建计划中止且不产生重复文件。
+        {
+            var (folder, path) = await CreateSingleHeicAsync(
+                c, baseDir, "create-sidecar-external", HeicTimeFor("create-sidecar-external"), "812", 4);
+            var probe = await ExifLoader.LoadIdentityProbeAsync(new LocalFileRef(path));
+            var asset = await PhotoLibraryDatabase.ResolveAssetAsync(probe!.Value.Identity);
+            await PhotoLibraryDatabase.SetRatingAsync(asset.AssetId!, 4, RatingOriginKind.Manual);
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
+            var row = workspace.Rows.Single();
+            var standard = FindDatabaseColumn(workspace);
+            var xmpColumn = FindSidecarColumn(workspace, folder);
+            var plan = BuildPlan(workspace, standard, [xmpColumn],
+                RatingSyncConflictPolicy.FillMissingOnly, allowCreateSidecar: true);
+            c.Equal("外部出现 sidecar 前规划为新建", RatingSyncCellActionKind.CreateSidecar,
+                plan.GetCellPlan(row.RowId, xmpColumn.Id)?.Action);
+            var dir = Path.GetDirectoryName(path)!;
+            var upperSidecar = Path.Combine(dir, "color-srgb.XMP");
+            var upperBytes = MinimalXmpSidecarBuilder.BuildBytes(3);
+            await File.WriteAllBytesAsync(upperSidecar, upperBytes);
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            c.Equal("外部出现 .XMP 后旧新建计划成功项为 0", 0, result.SucceededCount);
+            c.Equal("外部出现 .XMP 后旧新建计划失败 1 项", 1, result.FailedCount);
+            c.Equal("外部出现 .XMP 后不存在大小写重复 sidecar", 1,
+                Directory.GetFiles(dir).Count(file => file.EndsWith(".xmp", StringComparison.OrdinalIgnoreCase)));
+            c.Bytes("外部 .XMP 字节保持不变", upperBytes, await File.ReadAllBytesAsync(upperSidecar));
+        }
+
+        // 9) 同目录同名大小写变体双 sidecar：扫描标记冲突且不可写，规划/执行零写入。
+        {
+            var dir = CreateSubDir(baseDir, "ambiguous-sidecar");
+            var photoPath = Path.Combine(dir, "color-srgb.heic");
+            await CreateIdentifiableHeicAsync(
+                c, "Fixtures/heif/color-srgb.heic", photoPath, HeicTimeFor("ambiguous-sidecar"), "813");
+            var lowerSource = Path.Combine(dir, "sidecar-lower.xmp");
+            var upperSource = Path.Combine(dir, "sidecar-upper.xmp");
+            var lowerBytes = MinimalXmpSidecarBuilder.BuildBytes(2);
+            var upperBytes = MinimalXmpSidecarBuilder.BuildBytes(3);
+            await File.WriteAllBytesAsync(lowerSource, lowerBytes);
+            await File.WriteAllBytesAsync(upperSource, upperBytes);
+            var virtualFolder = new VirtualItemsFolderRef(
+                new LocalFolderRef(dir),
+                [
+                    new LocalFileRef(photoPath),
+                    new NamedFileRef(new LocalFileRef(lowerSource), "color-srgb.xmp",
+                        StorageItemId.FromProvider("virtual", "sidecar-lower")),
+                    new NamedFileRef(new LocalFileRef(upperSource), "color-srgb.XMP",
+                        StorageItemId.FromProvider("virtual", "sidecar-upper")),
+                ]);
+            c.Equal("VirtualItemsFolderRef 转发本地 AtomicCreate 能力",
+                StorageCapability.Supported, virtualFolder.Capabilities.AtomicCreate);
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([virtualFolder]);
+            var row = workspace.Rows.Single();
+            var formatColumn = FindFormatColumn(workspace, virtualFolder, "HEIC");
+            var xmpColumn = FindSidecarColumn(workspace, virtualFolder);
+            var sidecarCell = row.Cells[xmpColumn.Id];
+            c.Equal("多候选 sidecar 扫描标记 Conflict", XmpRatingState.Conflict, sidecarCell.Snapshot.State);
+            c.True("多候选 sidecar 扫描标记不可写", !sidecarCell.IsWritable);
+            c.True("多候选 sidecar 扫描诊断非空", !string.IsNullOrEmpty(sidecarCell.DiagnosticDetail));
+            var plan = BuildPlan(workspace, formatColumn, [xmpColumn],
+                RatingSyncConflictPolicy.OverwriteTarget, allowCreateSidecar: true);
+            c.Equal("多候选 sidecar 目标规划为不可写", RatingSyncCellActionKind.UnsupportedReadOnly,
+                plan.GetCellPlan(row.RowId, xmpColumn.Id)?.Action);
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            c.Equal("多候选 sidecar 执行零写", 0, result.SucceededCount);
+            c.Bytes("多候选 sidecar 小写候选字节不变", lowerBytes, await File.ReadAllBytesAsync(lowerSource));
+            c.Bytes("多候选 sidecar 大写候选字节不变", upperBytes, await File.ReadAllBytesAsync(upperSource));
+        }
+    }
+
+    // ------------------------------------------------------------------ 失败真值与失效扇出
+
+    private static async Task CheckFailureTruthAndInvalidationAsync(Checks c, string root)
+    {
+        c.Section("场景 8：写入失败后的磁盘真值与失效集合");
+        var baseDir = CreateSubDir(root, "failure-truth");
+
+        // 1) 新建后回读不一致但磁盘已落位 2★：AfterSnapshot 必须是实际 2★，不能冒充写入前 Missing。
+        {
+            var (dir, _) = await PrepareCreateSidecarTargetAsync(
+                c, baseDir, "readback-mismatch", "820");
+            var folder = new WrappedFolderRef(new LocalFolderRef(dir), overrideCreatedRating: 2);
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
+            var row = workspace.Rows.Single();
+            var standard = FindDatabaseColumn(workspace);
+            var xmpColumn = FindSidecarColumn(workspace, folder);
+            var plan = BuildPlan(workspace, standard, [xmpColumn],
+                RatingSyncConflictPolicy.FillMissingOnly, allowCreateSidecar: true);
+            c.Equal("回读不一致样例规划为新建 sidecar", RatingSyncCellActionKind.CreateSidecar,
+                plan.GetCellPlan(row.RowId, xmpColumn.Id)?.Action);
+
+            var photoId = row.Cells.Values
+                .First(cell => cell.ScopeId == folder.StorageId.Value && cell.File is not null)
+                .File!.StorageId.Value;
+            var sidecarPath = Path.Combine(dir, "color-srgb.xmp");
+            var sidecarId = new LocalFileRef(sidecarPath).StorageId.Value;
+            await IoMetadataCacheDatabase.WriteAsync(photoId, 1, 1, [1]);
+            await IoMetadataCacheDatabase.WriteAsync(sidecarId, 1, 1, [2]);
+
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            var outcome = result.Outcomes.Single();
+            c.True("回读不一致标记失败且未取消", !outcome.Succeeded && !outcome.Canceled);
+            c.True("回读不一致保留写入前快照", outcome.BeforeSnapshot?.State == XmpRatingState.Missing);
+            c.Equal("回读不一致 AfterSnapshot 反映实际磁盘 2★", 2, outcome.AfterSnapshot?.Value);
+            c.Equal("回读不一致 AfterSnapshot 状态为 Rated", XmpRatingState.Rated, outcome.AfterSnapshot?.State);
+            c.True("回读不一致返回受影响照片", result.AffectedFileIds.Contains(photoId));
+            c.True("回读不一致返回受影响 sidecar", result.AffectedFileIds.Contains(sidecarId));
+            c.True("回读不一致返回受影响目录", result.AffectedFolderIds.Contains(folder.StorageId.Value));
+            c.True("回读不一致失效照片 io_cache 条目",
+                await IoMetadataCacheDatabase.ReadAsync(photoId, 1, 1) == null);
+            c.True("回读不一致失效 sidecar io_cache 条目",
+                await IoMetadataCacheDatabase.ReadAsync(sidecarId, 1, 1) == null);
+            var log = (await PhotoLibraryDatabase.GetSyncLogByBatchAsync(result.BatchId)).SingleOrDefault();
+            c.True("回读不一致审计记录写入实际真值 2★",
+                log is { Outcome: RatingSyncOutcome.Failed } && log.AfterValue == 2);
+        }
+
+        // 2) 新建后回读持续失败：AfterSnapshot 记 Unreadable，绝不回填写入前 Missing。
+        {
+            var (dir, _) = await PrepareCreateSidecarTargetAsync(
+                c, baseDir, "readback-unreadable", "821");
+            var folder = new WrappedFolderRef(new LocalFolderRef(dir), throwOnSidecarRead: true);
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
+            var row = workspace.Rows.Single();
+            var standard = FindDatabaseColumn(workspace);
+            var xmpColumn = FindSidecarColumn(workspace, folder);
+            var plan = BuildPlan(workspace, standard, [xmpColumn],
+                RatingSyncConflictPolicy.FillMissingOnly, allowCreateSidecar: true);
+
+            var photoId = row.Cells.Values
+                .First(cell => cell.ScopeId == folder.StorageId.Value && cell.File is not null)
+                .File!.StorageId.Value;
+            var sidecarPath = Path.Combine(dir, "color-srgb.xmp");
+            var sidecarId = new LocalFileRef(sidecarPath).StorageId.Value;
+            await IoMetadataCacheDatabase.WriteAsync(photoId, 1, 1, [1]);
+            await IoMetadataCacheDatabase.WriteAsync(sidecarId, 1, 1, [2]);
+
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            var outcome = result.Outcomes.Single();
+            c.True("回读不可用标记失败", !outcome.Succeeded && !outcome.Canceled);
+            c.Equal("回读不可用 AfterSnapshot 为 Unreadable",
+                XmpRatingState.Unreadable, outcome.AfterSnapshot?.State);
+            c.True("回读不可用 AfterSnapshot 带错误原因",
+                !string.IsNullOrEmpty(outcome.AfterSnapshot?.Error));
+            c.True("回读不可用返回受影响照片", result.AffectedFileIds.Contains(photoId));
+            c.True("回读不可用返回受影响 sidecar", result.AffectedFileIds.Contains(sidecarId));
+            c.True("回读不可用返回受影响目录", result.AffectedFolderIds.Contains(folder.StorageId.Value));
+            c.True("回读不可用失效照片 io_cache 条目",
+                await IoMetadataCacheDatabase.ReadAsync(photoId, 1, 1) == null);
+            c.True("回读不可用失效 sidecar io_cache 条目",
+                await IoMetadataCacheDatabase.ReadAsync(sidecarId, 1, 1) == null);
+        }
+    }
+
+    private static async Task<(string Dir, string PhotoPath)> PrepareCreateSidecarTargetAsync(
+        Checks c,
+        string baseDir,
+        string name,
+        string subSec)
+    {
+        var (folder, photoPath) = await CreateSingleHeicAsync(
+            c, baseDir, name, HeicTimeFor(name), subSec, 4);
+        var probe = await ExifLoader.LoadIdentityProbeAsync(new LocalFileRef(photoPath));
+        var asset = await PhotoLibraryDatabase.ResolveAssetAsync(probe!.Value.Identity);
+        c.True($"失败真值样例可入库（{name}）", asset.HasAsset);
+        await PhotoLibraryDatabase.SetRatingAsync(asset.AssetId!, 4, RatingOriginKind.Manual);
+        return (folder.TryGetLocalPath() ?? Path.GetDirectoryName(photoPath)!, photoPath);
+    }
+
+    // ------------------------------------------------------------------ 写盘追踪覆盖
+
+    private static async Task CheckDiskWriteTrackerCoverageAsync(Checks c, string root)
+    {
+        c.Section("场景 9：RatingSyncExecutor 与星级库批写纳入写盘追踪");
+        var baseDir = CreateSubDir(root, "disk-write-tracker");
+
+        // 1) CreateSidecar 期间处于写盘区间，结束后计数归零。
+        DiskWriteTracker.ResumeAccepting();
+        try
+        {
+            var (dir, photoPath) = await PrepareCreateSidecarTargetAsync(
+                c, baseDir, "create-sidecar-tracked", "830");
+            var folder = new WrappedFolderRef(new LocalFolderRef(dir), observeWriteScope: true);
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
+            var row = workspace.Rows.Single();
+            var standard = FindDatabaseColumn(workspace);
+            var xmpColumn = FindSidecarColumn(workspace, folder);
+            var plan = BuildPlan(workspace, standard, [xmpColumn],
+                RatingSyncConflictPolicy.FillMissingOnly, allowCreateSidecar: true);
+            var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+            c.Equal("新建 sidecar 追踪样例成功 1 项", 1, result.SucceededCount);
+            c.True("新建 sidecar 时已登记写盘区间", folder.ActiveWriteScopeObserved);
+            c.True("新建 sidecar 期间等待空闲不提前完成", folder.IdleWaitBlockedDuringWrite);
+            c.Equal("新建 sidecar 结束后写盘活跃计数归零", 0, DiskWriteTracker.ActiveCount);
+            c.True("新建 sidecar 结束后等待空闲立即成功",
+                await DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(1)));
+            c.True("新建 sidecar 追踪样例照片存在", File.Exists(photoPath));
+        }
+        finally
+        {
+            DiskWriteTracker.ResumeAccepting();
+        }
+
+        // 2) 准入闸关闭后 CreateSidecar 零修改取消。
+        {
+            var (dir, _) = await PrepareCreateSidecarTargetAsync(
+                c, baseDir, "create-sidecar-gate-closed", "831");
+            var folder = new LocalFolderRef(dir);
+            var workspace = await RatingSyncWorkspaceBuilder.BuildAsync([folder]);
+            var row = workspace.Rows.Single();
+            var standard = FindDatabaseColumn(workspace);
+            var xmpColumn = FindSidecarColumn(workspace, folder);
+            var plan = BuildPlan(workspace, standard, [xmpColumn],
+                RatingSyncConflictPolicy.FillMissingOnly, allowCreateSidecar: true);
+            try
+            {
+                DiskWriteTracker.StopAcceptingNew();
+                var result = await RatingSyncExecutor.ExecuteAsync(plan, safeMode: true);
+                c.Equal("关闭准入闸后新建 sidecar 成功项为 0", 0, result.SucceededCount);
+                c.Equal("关闭准入闸后新建 sidecar 取消 1 项", 1, result.CanceledCount);
+                c.Equal("关闭准入闸后新建 sidecar 失败项为 0", 0, result.FailedCount);
+                c.True("关闭准入闸后不创建 sidecar",
+                    !File.Exists(Path.Combine(dir, "color-srgb.xmp")));
+                c.Equal("关闭准入闸后写盘活跃计数为 0", 0, DiskWriteTracker.ActiveCount);
+            }
+            finally
+            {
+                DiskWriteTracker.ResumeAccepting();
+            }
+        }
+
+        // 3) ApplySyncBatchAsync 事务进入写盘区间并尊重关闭准入闸。
+        {
+            var (_, photoPath) = await CreateSingleHeicAsync(
+                c, baseDir, "db-batch-tracked", HeicTimeFor("db-batch-tracked"), "832", 4);
+            var probe = await ExifLoader.LoadIdentityProbeAsync(new LocalFileRef(photoPath));
+            var asset = await PhotoLibraryDatabase.ResolveAssetAsync(probe!.Value.Identity);
+            c.True("批写追踪样例可入库", asset.HasAsset);
+            string assetId = asset.AssetId!;
+
+            bool activeObserved = false;
+            bool idleBlocked = false;
+            PhotoLibraryDatabase.SyncBatchWriteEnteredForTest = async () =>
+            {
+                activeObserved = DiskWriteTracker.ActiveCount > 0;
+                idleBlocked = !await DiskWriteTracker
+                    .WaitForIdleAsync(TimeSpan.FromMilliseconds(20))
+                    .ConfigureAwait(false);
+            };
+            try
+            {
+                DiskWriteTracker.ResumeAccepting();
+                var outcomes = await PhotoLibraryDatabase.ApplySyncBatchAsync(
+                    Guid.CreateVersion7().ToString("D"),
+                    [
+                        new RatingSyncDatabaseWrite(
+                            assetId,
+                            null,
+                            "测试来源",
+                            "DB",
+                            PhotoRatingState.Rated,
+                            3),
+                    ]);
+                c.True("批写追踪样例成功", outcomes.Count == 1 && outcomes[0].Succeeded);
+                c.True("ApplySyncBatchAsync 已登记写盘区间", activeObserved);
+                c.True("ApplySyncBatchAsync 期间等待空闲不提前完成", idleBlocked);
+                c.Equal("ApplySyncBatchAsync 结束后写盘活跃计数归零", 0, DiskWriteTracker.ActiveCount);
+            }
+            finally
+            {
+                PhotoLibraryDatabase.SyncBatchWriteEnteredForTest = null;
+                DiskWriteTracker.ResumeAccepting();
+            }
+
+            await PhotoLibraryDatabase.SetRatingAsync(assetId, 2, RatingOriginKind.Manual);
+            try
+            {
+                DiskWriteTracker.StopAcceptingNew();
+                await c.ThrowsAssignableAsync<OperationCanceledException>(
+                    "关闭准入闸后 ApplySyncBatchAsync 拒绝新写入",
+                    () => PhotoLibraryDatabase.ApplySyncBatchAsync(
+                        Guid.CreateVersion7().ToString("D"),
+                        [
+                            new RatingSyncDatabaseWrite(
+                                assetId,
+                                null,
+                                "测试来源",
+                                "DB",
+                                PhotoRatingState.Rated,
+                                5),
+                        ]));
+                var stored = await PhotoLibraryDatabase.GetRatingAsync(assetId);
+                c.Equal("关闭准入闸后星级库保持原值 2★", 2, stored?.Value);
+                await c.ThrowsAssignableAsync<OperationCanceledException>(
+                    "关闭准入闸后 SetRatingAsync 拒绝新写入",
+                    () => PhotoLibraryDatabase.SetRatingAsync(assetId, 4, RatingOriginKind.Manual));
+                await c.ThrowsAssignableAsync<OperationCanceledException>(
+                    "关闭准入闸后 AppendSyncLogAsync 拒绝新写入",
+                    () => PhotoLibraryDatabase.AppendSyncLogAsync(
+                        Guid.CreateVersion7().ToString("D"),
+                        assetId,
+                        "测试来源",
+                        "DB",
+                        PhotoRatingState.Rated,
+                        2,
+                        PhotoRatingState.Rated,
+                        4,
+                        RatingSyncOutcome.Applied));
+                c.Equal("关闭准入闸拒绝写入后星级库仍为 2★", 2,
+                    (await PhotoLibraryDatabase.GetRatingAsync(assetId))?.Value);
+            }
+            finally
+            {
+                DiskWriteTracker.ResumeAccepting();
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ sidecar 文本
 
     private static byte[] Packet(int value) => Encoding.UTF8.GetBytes(
@@ -1301,6 +1908,260 @@ internal static class RatingSyncChecks
             throw new InvalidOperationException("最小 sidecar 结构超出预期");
         text = text.Replace(marker, replacement, StringComparison.Ordinal);
         return new UTF8Encoding(false).GetBytes(text);
+    }
+
+    // ------------------------------------------------------------------ 同步测试替身
+
+    /// <summary>可切换 AtomicCreate 声明的本地目录替身：委托真实目录并统计建文件调用。</summary>
+    private sealed class CapabilityToggleFolderRef : IFolderRef
+    {
+        private readonly IFolderRef _inner;
+
+        public CapabilityToggleFolderRef(IFolderRef inner) => _inner = inner;
+
+        public StorageCapability? AtomicCreateOverride { get; set; }
+        public int CreateWithContentCalls { get; private set; }
+        public int CreateFileCalls { get; private set; }
+
+        public string Name => _inner.Name;
+        public Uri Path => _inner.Path;
+        public StorageItemId StorageId => _inner.StorageId;
+        public StorageCapabilities Capabilities => AtomicCreateOverride is { } atomicCreate
+            ? _inner.Capabilities with { AtomicCreate = atomicCreate }
+            : _inner.Capabilities;
+        public StorageProfile Profile => _inner.Profile;
+        public string? TryGetLocalPath() => _inner.TryGetLocalPath();
+
+        public IAsyncEnumerable<IStorageItemRef> GetItemsAsync(CancellationToken cancellationToken = default) =>
+            _inner.GetItemsAsync(cancellationToken);
+
+        public Task<IFileRef?> FindFileAsync(string name, CancellationToken cancellationToken = default) =>
+            _inner.FindFileAsync(name, cancellationToken);
+
+        public Task<IFileRef> CreateFileAsync(string name, CancellationToken cancellationToken = default)
+        {
+            CreateFileCalls++;
+            return _inner.CreateFileAsync(name, cancellationToken);
+        }
+
+        public Task<IFileRef> CreateFileWithContentAsync(
+            string name,
+            Func<Stream, CancellationToken, Task> writeAsync,
+            CancellationToken cancellationToken = default)
+        {
+            CreateWithContentCalls++;
+            return _inner.CreateFileWithContentAsync(name, writeAsync, cancellationToken);
+        }
+    }
+
+    /// <summary>包装真实目录：可统计新建次数、注入回读失败/落位星级，或观察写盘区间。</summary>
+    private sealed class WrappedFolderRef : IFolderRef
+    {
+        private readonly IFolderRef _inner;
+        private readonly int? _overrideCreatedRating;
+        private readonly bool _throwOnSidecarRead;
+        private readonly bool _observeWriteScope;
+
+        public WrappedFolderRef(
+            IFolderRef inner,
+            int? overrideCreatedRating = null,
+            bool throwOnSidecarRead = false,
+            bool observeWriteScope = false)
+        {
+            _inner = inner;
+            _overrideCreatedRating = overrideCreatedRating;
+            _throwOnSidecarRead = throwOnSidecarRead;
+            _observeWriteScope = observeWriteScope;
+        }
+
+        public int CreateWithContentCalls { get; private set; }
+        public bool ActiveWriteScopeObserved { get; private set; }
+        public bool IdleWaitBlockedDuringWrite { get; private set; }
+
+        public string Name => _inner.Name;
+        public Uri Path => _inner.Path;
+        public StorageItemId StorageId => _inner.StorageId;
+        public StorageCapabilities Capabilities => _inner.Capabilities;
+        public StorageProfile Profile => _inner.Profile;
+        public string? TryGetLocalPath() => _inner.TryGetLocalPath();
+
+        public IAsyncEnumerable<IStorageItemRef> GetItemsAsync(CancellationToken cancellationToken = default) =>
+            _inner.GetItemsAsync(cancellationToken);
+
+        public Task<IFileRef?> FindFileAsync(string name, CancellationToken cancellationToken = default) =>
+            _inner.FindFileAsync(name, cancellationToken);
+
+        public Task<IFileRef> CreateFileAsync(string name, CancellationToken cancellationToken = default) =>
+            _inner.CreateFileAsync(name, cancellationToken);
+
+        public async Task<IFileRef> CreateFileWithContentAsync(
+            string name,
+            Func<Stream, CancellationToken, Task> writeAsync,
+            CancellationToken cancellationToken = default)
+        {
+            CreateWithContentCalls++;
+            if (_observeWriteScope)
+            {
+                ActiveWriteScopeObserved = DiskWriteTracker.ActiveCount > 0;
+                IdleWaitBlockedDuringWrite = !await DiskWriteTracker
+                    .WaitForIdleAsync(TimeSpan.FromMilliseconds(20))
+                    .ConfigureAwait(false);
+            }
+
+            if (_throwOnSidecarRead)
+            {
+                var created = await _inner
+                    .CreateFileWithContentAsync(name, writeAsync, cancellationToken)
+                    .ConfigureAwait(false);
+                return new UnreadableFileRef(created);
+            }
+
+            if (_overrideCreatedRating is { } rating)
+            {
+                byte[] bytes = MinimalXmpSidecarBuilder.BuildBytes(rating);
+                return await _inner
+                    .CreateFileWithContentAsync(
+                        name,
+                        (stream, token) => stream.WriteAsync(bytes, token).AsTask(),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            return await _inner
+                .CreateFileWithContentAsync(name, writeAsync, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>落位后读取失败的 sidecar 引用：用于验证失败真值回读记 Unreadable。</summary>
+    private sealed class UnreadableFileRef : IFileRef
+    {
+        private readonly IFileRef _inner;
+
+        public UnreadableFileRef(IFileRef inner) => _inner = inner;
+
+        public string Name => _inner.Name;
+        public Uri Path => _inner.Path;
+        public StorageItemId StorageId => _inner.StorageId;
+        public StorageCapabilities Capabilities => _inner.Capabilities;
+        public StorageProfile Profile => _inner.Profile;
+        public string? TryGetLocalPath() => _inner.TryGetLocalPath();
+
+        public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() =>
+            _inner.TryGetEnumeratedBasicProperties();
+
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromException<Stream>(new IOException("模拟后回读失败"));
+
+        public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default) =>
+            _inner.GetBasicPropertiesAsync(cancellationToken);
+
+        public Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default) =>
+            _inner.GetParentAsync(cancellationToken);
+
+        public Task<IStorageRandomAccessSession> OpenRandomAccessAsync(
+            StorageAccessMode mode,
+            CancellationToken cancellationToken = default) =>
+            _inner.OpenRandomAccessAsync(mode, cancellationToken);
+
+        public Task AtomicWriteAsync(
+            Func<Stream, CancellationToken, Task> writeAsync,
+            StorageRevision? expectedRevision = null,
+            CancellationToken cancellationToken = default) =>
+            _inner.AtomicWriteAsync(writeAsync, expectedRevision, cancellationToken);
+
+        public Task DeleteAsync(CancellationToken cancellationToken = default) =>
+            _inner.DeleteAsync(cancellationToken);
+    }
+
+    /// <summary>虚拟目录项视图：承载大小写敏感目录的双 sidecar 候选场景。</summary>
+    private sealed class VirtualItemsFolderRef : IFolderRef
+    {
+        private readonly IFolderRef _inner;
+        private readonly IReadOnlyList<IStorageItemRef> _items;
+
+        public VirtualItemsFolderRef(IFolderRef inner, IReadOnlyList<IStorageItemRef> items)
+        {
+            _inner = inner;
+            _items = items;
+        }
+
+        public string Name => _inner.Name;
+        public Uri Path => _inner.Path;
+        public StorageItemId StorageId => _inner.StorageId;
+        public StorageCapabilities Capabilities => _inner.Capabilities;
+        public StorageProfile Profile => _inner.Profile;
+        public string? TryGetLocalPath() => _inner.TryGetLocalPath();
+
+        public async IAsyncEnumerable<IStorageItemRef> GetItemsAsync(
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            foreach (var item in _items)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return item;
+            }
+        }
+
+        public Task<IFileRef?> FindFileAsync(string name, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IFileRef?>(_items.OfType<IFileRef>().FirstOrDefault(file =>
+                string.Equals(file.Name, name, StringComparison.OrdinalIgnoreCase)));
+
+        public Task<IFileRef> CreateFileAsync(string name, CancellationToken cancellationToken = default) =>
+            _inner.CreateFileAsync(name, cancellationToken);
+
+        public Task<IFileRef> CreateFileWithContentAsync(
+            string name,
+            Func<Stream, CancellationToken, Task> writeAsync,
+            CancellationToken cancellationToken = default) =>
+            _inner.CreateFileWithContentAsync(name, writeAsync, cancellationToken);
+    }
+
+    /// <summary>以真实物理文件承载但暴露虚拟名称与独立 StorageId 的文件替身。</summary>
+    private sealed class NamedFileRef : IFileRef
+    {
+        private readonly IFileRef _inner;
+
+        public NamedFileRef(IFileRef inner, string name, StorageItemId storageId)
+        {
+            _inner = inner;
+            Name = name;
+            StorageId = storageId;
+        }
+
+        public string Name { get; }
+        public Uri Path => _inner.Path;
+        public StorageItemId StorageId { get; }
+        public StorageCapabilities Capabilities => _inner.Capabilities;
+        public StorageProfile Profile => _inner.Profile;
+        public string? TryGetLocalPath() => _inner.TryGetLocalPath();
+
+        public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() =>
+            _inner.TryGetEnumeratedBasicProperties();
+
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default) =>
+            _inner.OpenReadAsync(cancellationToken);
+
+        public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default) =>
+            _inner.GetBasicPropertiesAsync(cancellationToken);
+
+        public Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default) =>
+            _inner.GetParentAsync(cancellationToken);
+
+        public Task<IStorageRandomAccessSession> OpenRandomAccessAsync(
+            StorageAccessMode mode,
+            CancellationToken cancellationToken = default) =>
+            _inner.OpenRandomAccessAsync(mode, cancellationToken);
+
+        public Task AtomicWriteAsync(
+            Func<Stream, CancellationToken, Task> writeAsync,
+            StorageRevision? expectedRevision = null,
+            CancellationToken cancellationToken = default) =>
+            _inner.AtomicWriteAsync(writeAsync, expectedRevision, cancellationToken);
+
+        public Task DeleteAsync(CancellationToken cancellationToken = default) =>
+            _inner.DeleteAsync(cancellationToken);
     }
 
     // ------------------------------------------------------------------ 平台注入

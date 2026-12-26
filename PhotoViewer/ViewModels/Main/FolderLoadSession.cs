@@ -43,6 +43,9 @@ internal sealed class FolderLoadSession : IDisposable
     /// <summary>列表项共用的缩略图缓存视图：由 Core.Image 实现，列表项只消费端口。</summary>
     private static readonly BitmapListThumbnails ListThumbnails = new();
 
+    /// <summary>本次打开会话独占的元数据缓存；目录切换、会话销毁或显式刷新后随会话释放。</summary>
+    internal SessionMetadataCache MetadataCache { get; } = new();
+
     /// <summary>
     /// 本次打开的 sidecar 索引：只有枚举<b>成功完成</b>后才暴露；枚举前/枚举中返回 null，
     /// 让读取回退到逐文件查找，避免把尚未建好的空索引当作“目录没有 sidecar”。
@@ -123,7 +126,13 @@ internal sealed class FolderLoadSession : IDisposable
             // sidecar 不是照片，但它是独立评分来源：一次枚举内建好索引。
             if (_sidecarIndex.Register(file)) continue;
             if (!_owner.IsImageFile(file.Name)) continue;
-            if (!seen.Add(file.StorageId)) continue;
+            if (!seen.Add(file.StorageId))
+            {
+                // 指定目标已先入工作列表：补上本次枚举的文件引用，不丢弃最新属性快照/SAF 投影。
+                if (_targetImage != null && _targetImage.File.StorageId == file.StorageId)
+                    _targetImage.UpdateFileReference(file);
+                continue;
+            }
             enumerated.Add(new ImageFile(file, ListThumbnails)
             {
                 RatingSidecarIndex = SidecarIndex,
@@ -227,6 +236,7 @@ internal sealed class FolderLoadSession : IDisposable
         _lease?.Dispose();
         _cancellation.Dispose();
         _backgroundTasks.Clear();
+        MetadataCache.Clear();
     }
 
     private async Task LoadBackgroundMetadataCoreAsync(

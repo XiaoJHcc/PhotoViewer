@@ -25,82 +25,6 @@ public sealed partial class PhotoRatingCoordinator
     }
 
     /// <summary>
-    /// 仅写入星级数据库（仅写库模式，或组内文件来源全部只读）：不碰磁盘原文件。
-    /// 同组写入串行并按请求代际执行 latest-wins，避免快速连按导致 SQLite 乱序覆盖；
-    /// 身份不可识别/歧义时不写库，按原有失败通道报告具体原因。
-    /// </summary>
-    private async Task<(RatingWriteOutcome Outcome, bool Persisted)> SetRatingDatabaseOnlyAsync(
-        ImageFile file,
-        PhotoGroup group,
-        int rating,
-        long sequence,
-        RatingOriginKind origin,
-        CancellationToken storageToken)
-    {
-        var (outcome, snapshot, reason) = await WriteDatabaseRatingSerializedAsync(
-            group, rating, sequence, origin, storageToken).ConfigureAwait(false);
-        if (outcome is RatingWriteOutcome.Canceled or RatingWriteOutcome.Superseded)
-        {
-            LastRatingWriteOutcome = outcome;
-            return (outcome, false);
-        }
-
-        if (snapshot is not { } appliedSnapshot)
-        {
-            LastRatingWriteOutcome = RatingWriteOutcome.RolledBack;
-            LastRatingWriteError = reason;
-            await ReportRatingFailureAsync(
-                file, rating, RatingWriteOutcome.RolledBack, reason, isPartial: false).ConfigureAwait(false);
-            return (RatingWriteOutcome.RolledBack, false);
-        }
-
-        await PublishDatabaseRatingAsync(group, appliedSnapshot, sequence).ConfigureAwait(false);
-        LastRatingWriteOutcome = RatingWriteOutcome.Applied;
-        _ = SyncRatingToDatabaseAsync(group.Representative, rating);
-        await RaiseRatingNoticeAsync(Strings.Status.RatingSavedToDatabaseOnly).ConfigureAwait(false);
-        return (RatingWriteOutcome.Applied, true);
-    }
-
-    /// <summary>同组串行写库：进入闸门后若已被更新的评分请求取代（且允许让位）则直接返回，绝不把旧值写进 library.db。</summary>
-    private async Task<(RatingWriteOutcome Outcome, XmpRatingSnapshot? Snapshot, string? Reason)>
-        WriteDatabaseRatingSerializedAsync(
-            PhotoGroup group,
-            int rating,
-            long sequence,
-            RatingOriginKind origin,
-            CancellationToken storageToken,
-            bool dropIfSuperseded = true)
-    {
-        var gate = _databaseWriteGates.GetOrAdd(group.Id, static _ => new SemaphoreSlim(1, 1));
-        try
-        {
-            await gate.WaitAsync(storageToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
-        {
-            return (RatingWriteOutcome.Canceled, null, null);
-        }
-
-        try
-        {
-            if (dropIfSuperseded && IsRatingRequestSuperseded(group, sequence))
-                return (RatingWriteOutcome.Superseded, null, null);
-
-            var (snapshot, reason) = await WriteDatabaseRatingAsync(group, rating, origin, storageToken)
-                .ConfigureAwait(false);
-            return (snapshot is not null ? RatingWriteOutcome.Applied : RatingWriteOutcome.RolledBack, snapshot, reason);
-        }
-        catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
-        {
-            return (RatingWriteOutcome.Canceled, null, null);
-        }
-        finally
-        {
-            gate.Release();
-        }
-    }
-
-    /// <summary>
     /// 解析组内有效身份并写入 <c>library.db</c>：无资产时创建，身份歧义/不可识别时不落库。
     /// 成功返回数据库来源快照；失败返回 null 与可读原因，绝不以 0 星冒充成功。
     /// </summary>
@@ -266,14 +190,28 @@ public sealed partial class PhotoRatingCoordinator
     /// <summary>
     /// 用户写星级后顺手同步 photos.rating 副本。
     /// 走代表文件的指纹，失败仅打日志，不影响主流程 — DB 缺写不影响产品体验，等下一次 indexer 跑也会补上。
+    /// 同组按顺序串行且只允许最后一次已落地写入的请求改写 features.db，避免后发先至乱序覆盖。
     /// </summary>
-    private static async Task SyncRatingToDatabaseAsync(ImageFile file, int rating)
+    private async Task SyncRatingToDatabaseAsync(PhotoGroup group, GroupWriteGate gate, long sequence, int rating)
     {
+        // 调用方仍持有组引用，先接续其生命周期。特征同步独立排队，不阻塞下一次文件写入。
+        lock (_groupGatesLock) gate.References++;
+        await gate.FeatureSync.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (Volatile.Read(ref gate.LatestAppliedSequence) != sequence) return;
+
             // 指纹计算前捕获代际：清库后完成的计算不得把评分写回新库。
             long writeGeneration = PhotoDatabase.CaptureWriteGeneration();
+            var file = group.Representative;
             var exif = await file.LoadExifDataAsync().ConfigureAwait(false);
+            if (Volatile.Read(ref gate.LatestAppliedSequence) != sequence) return;
+            if (BeforeFeaturesDbSyncForTest is { } beforeFeatures)
+            {
+                await beforeFeatures(group, rating).ConfigureAwait(false);
+                if (Volatile.Read(ref gate.LatestAppliedSequence) != sequence) return;
+            }
+
             var input = ExifFingerprintFactory.BuildInput(file.Name, exif, file.ModifiedDate?.UtcDateTime);
             if (input is null) return;
             var fp = PhotoFingerprint.Compute(input);
@@ -281,7 +219,12 @@ public sealed partial class PhotoRatingCoordinator
         }
         catch (Exception ex)
         {
-            Log.LogWarning(ex, "[Rating] DB sync failed for {FileName}", file.Name);
+            Log.LogWarning(ex, "[Rating] DB sync failed for {FileName}", group.Representative.Name);
+        }
+        finally
+        {
+            gate.FeatureSync.Release();
+            UnregisterGroupGate(group.Id, gate);
         }
     }
 

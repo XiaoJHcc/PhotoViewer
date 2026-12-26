@@ -52,12 +52,15 @@ public sealed class OpenCoordinator : IDisposable
     /// </summary>
     public event Action? RepeatActivation;
 
-    /// <summary>结束协调器：关闭请求通道、取消消费者，在途打开由文件源会话自行取消。</summary>
+    /// <summary>
+    /// 结束协调器：桌面端通道随工作区关闭；进程级通道保持开放，
+    /// 下一轮消费者在本轮取消并退出消费循环后接管。
+    /// </summary>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        _main.OpenRequests.Complete();
+        if (_main.OpenRequests.CompleteOnCoordinatorDispose) _main.OpenRequests.Complete();
         _cancellation.Cancel();
         _ = _consumer.ContinueWith(
             _ => _cancellation.Dispose(),

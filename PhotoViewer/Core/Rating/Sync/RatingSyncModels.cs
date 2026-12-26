@@ -78,6 +78,8 @@ public enum RatingSyncRowFilter
 /// <summary>
 /// 单元格：一个作用域对该逻辑照片的真实来源状态。
 /// <see cref="NoEmbeddedXmpPacket"/> 只在内嵌文件列上为 true，表示预检确认没有 canonical XMP 包。
+/// <see cref="Revision"/> 记录扫描时的文件修订（照片/已存在 sidecar），<see cref="DatabaseRevision"/> 记录扫描时的库记录修订号；
+/// 执行写入前据此复核来源是否在预览后被外部修改。
 /// </summary>
 public sealed record RatingSyncCell(
     string ColumnId,
@@ -91,7 +93,9 @@ public sealed record RatingSyncCell(
     bool HasCanonicalXmpPacket,
     bool NoEmbeddedXmpPacket,
     bool IsWritable,
-    string? DiagnosticDetail);
+    string? DiagnosticDetail,
+    StorageRevision? Revision = null,
+    int? DatabaseRevision = null);
 
 /// <summary>
 /// 逻辑照片行：跨目录/跨格式按确定性身份归并。

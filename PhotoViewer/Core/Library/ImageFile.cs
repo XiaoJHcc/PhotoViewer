@@ -30,10 +30,38 @@ public partial class ImageFile : ReactiveObject
     private bool _basicPropsLoaded;
     private bool? _isShake;
     private string? _shakeLabel;
+    // 装箱后可空修订的读写整体原子，避免后台属性流水线与 UI 线程并发撕裂。
+    private object? _observedContentRevisionBox;
 
     private readonly IListThumbnailAccess? _listThumbnails;
 
-    public IFileRef File { get; }
+    public IFileRef File { get; private set; }
+
+    /// <summary>最近一次读取/枚举基本属性时观察到的文件内容修订；未观察为 null。</summary>
+    internal StorageRevision? ObservedContentRevision
+        => Volatile.Read(ref _observedContentRevisionBox) is StorageRevision revision ? revision : null;
+
+    internal void SetObservedContentRevision(StorageRevision? revision)
+    {
+        if (revision is { } value)
+            Volatile.Write(ref _observedContentRevisionBox, value);
+        else
+            Volatile.Write(ref _observedContentRevisionBox, null);
+    }
+
+    /// <summary>
+    /// 同目录刷新复用到新枚举的文件引用时更新底层引用（保持相同存储身份），
+    /// 让本次枚举的修订快照与 SAF 投影不被丢弃。
+    /// </summary>
+    internal void UpdateFileReference(IFileRef file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (file.StorageId != File.StorageId)
+            throw new ArgumentException("文件引用必须保持相同存储身份。", nameof(file));
+        File = file;
+        if (file.TryGetEnumeratedBasicProperties() is { Exists: true } snapshot)
+            SetObservedContentRevision(snapshot.Revision);
+    }
 
     internal CancellationToken FolderAccessToken { get; set; }
     public string Name => File.Name;
@@ -241,6 +269,8 @@ public partial class ImageFile : ReactiveObject
     {
         File = file;
         _listThumbnails = listThumbnails;
+        if (file.TryGetEnumeratedBasicProperties() is { Exists: true } snapshot)
+            SetObservedContentRevision(snapshot.Revision);
     }
 
     /// <summary>
@@ -263,6 +293,7 @@ public partial class ImageFile : ReactiveObject
             {
                 _modifiedDate = snapshot.DateModified;
                 _fileSize = snapshot.Size;
+                if (snapshot.Exists) SetObservedContentRevision(snapshot.Revision);
                 _basicPropsLoaded = true;
                 return;
             }
@@ -275,6 +306,7 @@ public partial class ImageFile : ReactiveObject
             // 调用方在全部加载完成后统一在 UI 线程批量通知。
             _modifiedDate = props.DateModified;
             _fileSize = props.Size;
+            if (props.Exists) SetObservedContentRevision(props.Revision);
             _basicPropsLoaded = true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

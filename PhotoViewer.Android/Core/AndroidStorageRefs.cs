@@ -121,13 +121,29 @@ internal static class AndroidStorageSupport
         return tail.Length == 0 ? null : tail;
     }
 
-    /// <summary>父文档 ID；<c>primary:</c> 这类卷根没有可寻址的父目录，返回 null。</summary>
+    /// <summary>
+    /// 父文档 ID；<c>primary:</c> 这类卷根自身没有可寻址的父目录，返回 null。
+    /// 带卷前缀的路径语义 ID（如 <c>primary:DCIM/a.jpg</c>、<c>primary:a.jpg</c>）按路径段推导，
+    /// 直接位于卷根下的项父目录为卷根 <c>primary:</c>；不具路径语义的 opaque ID 返回 null。
+    /// </summary>
     internal static string? GetParentDocumentId(string documentId)
     {
+        if (string.IsNullOrEmpty(documentId)) return null;
+        int colon = documentId.IndexOf(':');
         int slash = documentId.LastIndexOf('/');
-        if (slash < 0) return null;
-        string parent = documentId[..slash];
-        return parent.EndsWith(':') || parent.Length == 0 ? null : parent;
+        if (colon > 0)
+        {
+            string relative = documentId[(colon + 1)..];
+            if (relative.Length == 0) return null;
+            string volumeRoot = documentId[..(colon + 1)];
+            if (slash <= colon) return volumeRoot;
+            string parent = documentId[..slash];
+            return parent.Length <= colon + 1 || parent.EndsWith(':') ? volumeRoot : parent;
+        }
+
+        if (slash <= 0) return null;
+        string parentPath = documentId[..slash];
+        return parentPath.Length == 0 ? null : parentPath;
     }
 
     /// <summary>文档 ID 是否位于树根之下（含根自身）。</summary>
@@ -369,6 +385,7 @@ public sealed class AndroidFileRef : IFileRef
     private readonly string? _documentId;
     private readonly StorageItemId _storageId;
     private readonly object _metadataGate = new();
+    private readonly AndroidFolderRef? _knownParent;
 
     private AndroidDocumentMetadata _metadata;
     private int _propertiesLoaded;
@@ -404,10 +421,12 @@ public sealed class AndroidFileRef : IFileRef
     /// 枚举投影已完整读取时使用：构造时不再重复查询，但仍会在属性读取时重新核对。
     /// <paramref name="fromEnumeration"/> 为 true 表示这份投影来自目录枚举或单文件投影查找，
     /// 完整 size+mtime 可留作 <see cref="TryGetEnumeratedBasicProperties"/> 的只读快照。
+    /// <paramref name="knownParent"/> 是产出该文件的直接父目录；由目录枚举/查找/新建得到的引用
+    /// 携带它，独立构造的 URI 引用保持 null，父目录推导不得盲目回落树根。
     /// </summary>
     internal AndroidFileRef(ContentResolver resolver, AndroidUri documentUri, AndroidUri? treeUri,
         AndroidDocumentMetadata metadata, bool propertiesLoaded, bool fromEnumeration = false,
-        StorageProfile? profile = null)
+        StorageProfile? profile = null, AndroidFolderRef? knownParent = null)
     {
         _resolver = resolver;
         _uri = documentUri;
@@ -417,6 +436,7 @@ public sealed class AndroidFileRef : IFileRef
         _enumeratedSnapshot = fromEnumeration && metadata.Size.HasValue && metadata.Modified.HasValue
             ? new StorageItemBasicProperties(metadata.Size, metadata.Modified)
             : null;
+        _knownParent = knownParent;
         Path = new Uri(documentUri.ToString()!);
         _documentId = AndroidStorageSupport.GetDocumentId(documentUri);
         _storageId = AndroidStorageSupport.CreateStorageId(Path, documentUri, _documentId, null);
@@ -436,6 +456,7 @@ public sealed class AndroidFileRef : IFileRef
         _metadata = new AndroidDocumentMetadata(System.IO.Path.GetFileName(full), null, null, null, null);
         _storageId = LocalStorageIdentity.FromLocalPath(full);
         _profile = profile ?? LocalStorageProfile.Detect(full);
+        _knownParent = null;
     }
 
     /// <summary>
@@ -593,7 +614,10 @@ public sealed class AndroidFileRef : IFileRef
     /// <returns>枚举时的 size+mtime；该引用不是枚举构造或投影不完整时为 null。</returns>
     public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() => _enumeratedSnapshot;
 
-    /// <summary>取得父文件夹；SAF 文档优先返回实际父目录，超出树根时回退到树根。</summary>
+    /// <summary>
+    /// 取得父文件夹：SAF 文档优先返回已知的直接父目录（保留原始作用域、树根与权限）；
+    /// 独立引用仅在路径语义可证明父目录位于授权树内时返回，否则返回 null，绝不回落树根。
+    /// </summary>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>父文件夹或 null。</returns>
     public Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default)
@@ -816,18 +840,27 @@ public sealed class AndroidFileRef : IFileRef
 
     private IFolderRef? GetDocumentParent()
     {
+        // 由目录枚举/查找/新建得到的文件携带确切直接父目录：即使文档 ID 不透明也直接返回，
+        // 保留同一作用域、树根与权限，不依赖路径语义推导。
+        if (_knownParent is not null) return _knownParent;
         if (_treeUri == null || _documentId == null) return null;
         try
         {
             string? rootId = AndroidStorageSupport.GetTreeDocumentId(_treeUri, requireTree: false);
             if (rootId == null) return null;
-            var root = CreateFolder(_documentId == rootId ? _documentId : rootId);
-            if (root == null) return null;
-            if (string.Equals(_documentId, rootId, StringComparison.Ordinal)) return root;
+            // 树根自身没有树内的父目录，不能把自己当成父目录返回。
+            if (string.Equals(_documentId, rootId, StringComparison.Ordinal)) return null;
 
             string? parentId = AndroidStorageSupport.GetParentDocumentId(_documentId);
-            if (parentId == null || !AndroidStorageSupport.IsWithinTree(parentId, rootId)) return root;
-            return CreateFolder(parentId) ?? root;
+            if (parentId == null || !AndroidStorageSupport.IsWithinTree(parentId, rootId))
+            {
+                // 不具路径语义或无法证明父目录位于当前授权树内（如 opaque 文档 ID）：
+                // 返回 null，绝不盲目回落树根，避免同名 sidecar 错读写到树根。
+                return null;
+            }
+
+            // 仅在推导出的父目录位于树内时返回对应目录；直接位于树根下时父目录即树根。
+            return CreateFolder(parentId);
         }
         catch (Exception)
         {
@@ -946,7 +979,8 @@ public sealed class AndroidFolderRef : IFolderRef
     public StorageProfile Profile => _profile;
 
     /// <summary>
-    /// 能力三态：本地按文件系统，SAF 按 Document flags；AtomicReplace 恒为不支持。
+    /// 能力三态：本地按文件系统，SAF 按 Document flags；AtomicReplace 与 AtomicCreate 恒为不支持
+    /// （SAF 没有不删除原目标的原子替换，也不支持同目录临时文件原子改名落位）。
     /// flags 只能由后台投影补齐，getter 不做同步 binder 查询。
     /// </summary>
     public StorageCapabilities Capabilities
@@ -961,6 +995,7 @@ public sealed class AndroidFolderRef : IFolderRef
                 return new StorageCapabilities
                 {
                     AtomicReplace = StorageCapability.Unsupported,
+                    AtomicCreate = StorageCapability.Unsupported,
                     PersistAccess = StorageCapability.Unknown,
                 };
             }
@@ -969,6 +1004,7 @@ public sealed class AndroidFolderRef : IFolderRef
             {
                 RandomAccessWrite = StorageCapability.Unsupported,
                 AtomicReplace = StorageCapability.Unsupported,
+                AtomicCreate = StorageCapability.Unsupported,
                 CreateChild = AndroidStorageSupport.FromFlags(flags, DocumentContractFlags.DirSupportsCreate),
                 Delete = AndroidStorageSupport.FromFlags(flags, DocumentContractFlags.SupportsDelete),
                 PersistAccess = StorageCapability.Supported,
@@ -1070,7 +1106,7 @@ public sealed class AndroidFolderRef : IFolderRef
                             child.Metadata, true, _profile);
                     else
                         yield return new AndroidFileRef(_resolver, documentUri, _treeUri, child.Metadata, true,
-                            fromEnumeration: true, profile: _profile);
+                            fromEnumeration: true, profile: _profile, knownParent: this);
                 }
 
                 if (count % 64 == 0) await Task.Yield();
@@ -1141,7 +1177,7 @@ public sealed class AndroidFolderRef : IFolderRef
                             && string.Equals(actualName, name, StringComparison.Ordinal))
                         {
                             return new AndroidFileRef(_resolver, directUri, _treeUri, metadata, true,
-                                fromEnumeration: true, profile: _profile);
+                                fromEnumeration: true, profile: _profile, knownParent: this);
                         }
                         EnsureDocumentReachable();
                         return null;
@@ -1169,7 +1205,7 @@ public sealed class AndroidFolderRef : IFolderRef
                         StringComparison.Ordinal)) continue;
                 if (BuildDocumentUri(child.DocumentId) is { } documentUri)
                     return new AndroidFileRef(_resolver, documentUri, _treeUri, child.Metadata, true,
-                        fromEnumeration: true, profile: _profile);
+                        fromEnumeration: true, profile: _profile, knownParent: this);
             }
 
             // 未命中只有在目录仍可访问时才等于「没有这个文件」：
@@ -1208,6 +1244,34 @@ public sealed class AndroidFolderRef : IFolderRef
         return Task.Run<IFileRef>(() => CreateDocument(name, cancellationToken), cancellationToken);
     }
 
+    /// <summary>
+    /// 原子新建子文件并写入内容：本地 Android 路径透传共享本地目录的同目录临时文件 + 原子改名落位；
+    /// SAF 不支持真实原子新建，直接以 Unsupported 拒绝，不调用 <see cref="FindFileAsync"/> 或
+    /// <see cref="CreateFileAsync"/> 暴露可见半成品。
+    /// </summary>
+    /// <param name="name">文件名（不含路径分隔符）。</param>
+    /// <param name="writeAsync">写入回调。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>新建文件引用。</returns>
+    public async Task<IFileRef> CreateFileWithContentAsync(
+        string name,
+        Func<Stream, CancellationToken, Task> writeAsync,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(writeAsync);
+        AndroidStorageSupport.ValidateChildName(name);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_localPath is { } local)
+        {
+            var created = await new LocalFolderRef(local, _storageId, _profile)
+                .CreateFileWithContentAsync(name, writeAsync, cancellationToken)
+                .ConfigureAwait(false);
+            return new AndroidFileRef(created.TryGetLocalPath()!, _profile);
+        }
+
+        throw new StorageException(StorageError.Unsupported, Strings.Reason.StorageUnsupported);
+    }
+
     private IFileRef CreateDocument(string name, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -1230,7 +1294,9 @@ public sealed class AndroidFolderRef : IFolderRef
         if (created == null)
             throw new StorageException(StorageError.IoError, Strings.Reason.IoError);
         cancellationToken.ThrowIfCancellationRequested();
-        return new AndroidFileRef(_resolver, created, _treeUri, name, 0UL, null, profile: _profile);
+        return new AndroidFileRef(_resolver, created, _treeUri,
+            new AndroidDocumentMetadata(name, null, 0UL, null, null), propertiesLoaded: false,
+            profile: _profile, knownParent: this);
     }
 
     private static IFileRef CreateLocalFile(string folder, string name, StorageProfile profile)

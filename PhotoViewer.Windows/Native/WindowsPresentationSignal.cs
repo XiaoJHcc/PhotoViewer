@@ -47,6 +47,7 @@ internal sealed partial class WindowsMainWindow : IDisplayLoadSignal
 
     string IDisplayLoadSignal.CompletionStage => "present-return";
     bool IDisplayLoadSignal.CurrentIsProxy => _session.IsProxy;
+    bool IDisplayLoadSignal.CurrentWasCacheHit => ((IDisplayLoadSignal)_session).CurrentWasCacheHit;
     PixelEncoding? IDisplayLoadSignal.CurrentEncoding => _session.Image?.Encoding;
 
     IDisposable IDisplayLoadSignal.Subscribe(Action<IFileRef> handler)

@@ -208,15 +208,24 @@ public static class XmpRatingReader
         return await ReadEmbeddedAsync(file, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>读取已存在的 <c>&lt;stem&gt;.xmp</c>；不存在返回 null，绝不创建。</summary>
+    /// <summary>
+    /// 读取已存在的同名 sidecar（扩展名忽略大小写，统一目录发现口径）；不存在返回 null，绝不创建。
+    /// 存在多个无法唯一归属的候选时返回带歧义原因的 <see cref="XmpRatingState.Conflict"/>，不猜测挑选；
+    /// 目录访问被拒绝或授权被撤销时按存储错误上抛，不伪装成 sidecar 不存在。
+    /// </summary>
     public static async Task<XmpRatingSnapshot?> ReadSidecarAsync(
         IFileRef file,
         CancellationToken cancellationToken = default)
     {
-        var parent = await file.GetParentAsync(cancellationToken).ConfigureAwait(false);
-        if (parent == null) return null;
-        var sidecar = await parent.FindFileAsync(SidecarName(file.Name), cancellationToken).ConfigureAwait(false);
-        if (sidecar == null) return null;
+        var sidecars = await RatingSourceReader.FindSidecarsAsync(file, cancellationToken).ConfigureAwait(false);
+        if (sidecars.Count == 0) return null;
+        if (sidecars.Count > 1)
+            return new XmpRatingSnapshot(
+                XmpRatingState.Conflict,
+                null,
+                XmpRatingSource.Sidecar,
+                XmpSidecarDiscovery.AmbiguousSidecarReason);
+        var sidecar = sidecars[0];
         await using var stream = await sidecar.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
         using var packet = new MemoryStream();
         await stream.CopyToAsync(packet, cancellationToken).ConfigureAwait(false);

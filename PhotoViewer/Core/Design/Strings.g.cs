@@ -395,6 +395,8 @@ public static partial class Strings
         public static string EmbeddedXmpParseFailed(string detail) => StringCatalog.Format("reason.embeddedXmpParseFailed", ("detail", detail));
         /// <summary>reason.embeddedXmpReadFailed (RATING-03)：读取内嵌XMP失败</summary>
         public static string EmbeddedXmpReadFailed(string detail) => StringCatalog.Format("reason.embeddedXmpReadFailed", ("detail", detail));
+        /// <summary>reason.sidecarAmbiguous (RATING-03)：发现多个同名.xmp文件，无法唯一确定写入目标</summary>
+        public static string SidecarAmbiguous => StringCatalog.Get("reason.sidecarAmbiguous");
         /// <summary>reason.sidecarEmpty (RATING-03)：同名.xmp文件为空，没有星级</summary>
         public static string SidecarEmpty => StringCatalog.Get("reason.sidecarEmpty");
         /// <summary>reason.sidecarTooLarge (RATING-03)：同名.xmp文件过大，超过解析上限</summary>
@@ -1496,6 +1498,7 @@ internal static class GeneratedStringTables
                 ["reason.settingsReadOnlyProtected"] = "设置处于只读保护状态",
                 ["reason.settingsVersionTooNew"] = "设置文件版本{version}高于当前支持范围",
                 ["reason.shareTempCacheFailed"] = "无法写入临时缓存",
+                ["reason.sidecarAmbiguous"] = "存在多个同名.xmp文件，无法确定写入目标",
                 ["reason.sidecarEmpty"] = "同名.xmp文件为空，没有星级",
                 ["reason.sidecarNoRating"] = "同名.xmp文件存在，但没有星级",
                 ["reason.sidecarParseFailed"] = "同名.xmp文件的XMP无法解析（{detail}）",
@@ -2040,6 +2043,7 @@ internal static class GeneratedStringTables
                 ["reason.settingsReadOnlyProtected"] = "settings are protected as read-only",
                 ["reason.settingsVersionTooNew"] = "settings file version {version} is newer than this app supports",
                 ["reason.shareTempCacheFailed"] = "unable to write the temporary cache",
+                ["reason.sidecarAmbiguous"] = "multiple .xmp files match this photo, so the write target is ambiguous",
                 ["reason.sidecarEmpty"] = "the sidecar .xmp file is empty and has no rating",
                 ["reason.sidecarNoRating"] = "the sidecar .xmp file exists but has no rating",
                 ["reason.sidecarParseFailed"] = "unable to parse XMP in the sidecar .xmp file ({detail})",

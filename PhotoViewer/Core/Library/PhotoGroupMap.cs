@@ -61,6 +61,55 @@ public sealed class PhotoGroup
         _ratingPolicyKey = (ratingPolicy.EnableRatingDatabase, ratingPolicy.RatingDatabaseWriteMode);
     }
 
+    internal PhotoGroup(
+        string id,
+        ImageFile representative,
+        ImmutableArray<ImageFile> files,
+        ImmutableArray<string> formatNames,
+        ImmutableArray<string> companionFormatNames,
+        IRatingPolicySource ratingPolicy)
+    {
+        Id = id;
+        MemberKey = id;
+        Representative = representative;
+        Files = files;
+        Companions = CreateCompanions(files, representative);
+        FormatNames = formatNames;
+        CompanionFormatNames = companionFormatNames;
+        _ratingPolicy = ratingPolicy;
+        _ratingPolicyKey = (ratingPolicy.EnableRatingDatabase, ratingPolicy.RatingDatabaseWriteMode);
+    }
+
+    private static ImmutableArray<ImageFile> CreateCompanions(
+        ImmutableArray<ImageFile> files,
+        ImageFile representative)
+    {
+        int length = files.Length;
+        if (length == 0) return ImmutableArray<ImageFile>.Empty;
+        if (length == 1)
+            return ReferenceEquals(files[0], representative)
+                ? ImmutableArray<ImageFile>.Empty
+                : files;
+
+        int count = 0;
+        for (int i = 0; i < length; i++)
+        {
+            if (!ReferenceEquals(files[i], representative)) count++;
+        }
+
+        if (count == 0) return ImmutableArray<ImageFile>.Empty;
+        if (count == length) return files;
+
+        var builder = ImmutableArray.CreateBuilder<ImageFile>(count);
+        for (int i = 0; i < length; i++)
+        {
+            var file = files[i];
+            if (!ReferenceEquals(file, representative)) builder.Add(file);
+        }
+
+        return builder.MoveToImmutable();
+    }
+
     public string Id { get; }
 
     internal string MemberKey { get; }
@@ -191,11 +240,11 @@ public sealed class PhotoGroup
 
 public sealed class PhotoGroupMap
 {
-    private readonly ImmutableDictionary<StorageItemId, PhotoGroup> _groupsByFile;
+    private readonly Dictionary<StorageItemId, PhotoGroup> _groupsByFile;
 
     private PhotoGroupMap(
         ImmutableArray<PhotoGroup> groups,
-        ImmutableDictionary<StorageItemId, PhotoGroup> groupsByFile)
+        Dictionary<StorageItemId, PhotoGroup> groupsByFile)
     {
         Groups = groups;
         _groupsByFile = groupsByFile;
@@ -203,11 +252,20 @@ public sealed class PhotoGroupMap
 
     public static PhotoGroupMap Empty { get; } = new(
         ImmutableArray<PhotoGroup>.Empty,
-        ImmutableDictionary<StorageItemId, PhotoGroup>.Empty);
+        new Dictionary<StorageItemId, PhotoGroup>());
 
     public IReadOnlyList<PhotoGroup> Groups { get; }
 
-    public IEnumerable<ImageFile> Representatives => Groups.Select(group => group.Representative);
+    internal int Count => Groups.Count;
+
+    public IEnumerable<ImageFile> Representatives
+    {
+        get
+        {
+            for (int i = 0; i < Groups.Count; i++)
+                yield return Groups[i].Representative;
+        }
+    }
 
     public static PhotoGroupMap Build(
         IEnumerable<ImageFile> source,
@@ -230,67 +288,151 @@ public sealed class PhotoGroupMap
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(formatRules);
         ArgumentNullException.ThrowIfNull(ratingPolicy);
-        var formats = formatRules.Where(rule => rule.IsEnabled).ToArray();
-        var formatNames = formats.Select(rule => rule.DisplayName.ToUpperInvariant()).ToArray();
-        var extPriority = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < formats.Length; i++)
+        var enabledFormats = new List<PhotoFormatRule>();
+        foreach (var rule in formatRules)
         {
-            foreach (var extension in formats[i].Extensions)
+            if (rule.IsEnabled) enabledFormats.Add(rule);
+        }
+
+        int formatCount = enabledFormats.Count;
+        var formatNames = new string[formatCount];
+        var singleFormatArrays = new ImmutableArray<string>[formatCount];
+        var extPriority = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < formatCount; i++)
+        {
+            var rule = enabledFormats[i];
+            var displayName = rule.DisplayName.ToUpperInvariant();
+            formatNames[i] = displayName;
+            singleFormatArrays[i] = displayName.Length == 0
+                ? ImmutableArray<string>.Empty
+                : ImmutableArray.Create(displayName);
+            foreach (var extension in rule.Extensions)
                 extPriority.TryAdd(extension, i);
         }
 
-        var allFiles = source.ToArray();
-        var files = allFiles
-            .Where(file => extPriority.ContainsKey(Path.GetExtension(file.Name)))
-            .ToArray();
-        if (files.Length == 0)
+        IReadOnlyList<ImageFile> allFiles;
+        if (source is IReadOnlyList<ImageFile> sourceList)
         {
-            foreach (var file in allFiles) file.Group = null;
+            allFiles = sourceList;
+        }
+        else
+        {
+            var collected = new List<ImageFile>();
+            foreach (var file in source) collected.Add(file);
+            allFiles = collected;
+        }
+
+        int allCount = allFiles.Count;
+        var matchedFiles = new List<MatchedFile>(allCount);
+        List<ImageFile>? ungrouped = null;
+        var priorityLookup = extPriority.GetAlternateLookup<ReadOnlySpan<char>>();
+        for (int i = 0; i < allCount; i++)
+        {
+            var file = allFiles[i];
+            if (priorityLookup.TryGetValue(Path.GetExtension(file.Name.AsSpan()), out var priority))
+            {
+                matchedFiles.Add(new MatchedFile(file, priority));
+            }
+            else
+            {
+                (ungrouped ??= new List<ImageFile>()).Add(file);
+            }
+        }
+
+        if (matchedFiles.Count == 0)
+        {
+            for (int i = 0; i < allCount; i++) allFiles[i].Group = null;
             return Empty;
         }
 
-        var groups = new List<PhotoGroup>();
+        List<PhotoGroup> groups;
         if (mergeSameName)
         {
-            foreach (var sameName in files.GroupBy(
-                file => Path.GetFileNameWithoutExtension(file.Name),
-                StringComparer.OrdinalIgnoreCase))
+            var byName = new Dictionary<string, int>(matchedFiles.Count, StringComparer.OrdinalIgnoreCase);
+            var entries = new List<GroupEntry>(matchedFiles.Count);
+            for (int i = 0; i < matchedFiles.Count; i++)
             {
-                var members = sameName
-                    .Select(file => (File: file, Priority: PriorityOf(file.Name, extPriority)))
-                    .OrderBy(item => item.Priority)
-                    .Select(item => item.File)
-                    .ToArray();
-                groups.Add(CreateGroup(members, members[0], formatNames, extPriority, ratingPolicy));
+                var matched = matchedFiles[i];
+                var stem = Path.GetFileNameWithoutExtension(matched.File.Name);
+                if (byName.TryGetValue(stem, out var entryIndex))
+                {
+                    var entry = entries[entryIndex];
+                    if (entry.Members is null)
+                    {
+                        entry.Members = new List<MatchedFile>(4)
+                        {
+                            new(entry.First, entry.FirstPriority),
+                            matched,
+                        };
+                    }
+                    else
+                    {
+                        entry.Members.Add(matched);
+                    }
+
+                    entries[entryIndex] = entry;
+                }
+                else
+                {
+                    byName.Add(stem, entries.Count);
+                    entries.Add(new GroupEntry
+                    {
+                        First = matched.File,
+                        FirstPriority = matched.Priority,
+                    });
+                }
+            }
+
+            groups = new List<PhotoGroup>(entries.Count);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                if (entry.Members is null)
+                {
+                    groups.Add(CreateSingleGroup(entry.First, entry.FirstPriority, singleFormatArrays, ratingPolicy));
+                    continue;
+                }
+
+                var ordered = OrderMembersStable(entry.Members, formatCount);
+                groups.Add(CreateGroup(ordered, formatNames, ratingPolicy));
             }
         }
         else
         {
-            groups.AddRange(files.Select(file =>
-                CreateGroup([file], file, formatNames, extPriority, ratingPolicy)));
-        }
-
-        var byFile = groups
-            .SelectMany(group => group.Files.Select(file => (file, group)))
-            .ToImmutableDictionary(item => item.file.File.StorageId, item => item.group);
-
-        // 先回填新组，再把本次参与但已不在任何组里的文件清空：原先"先全清再回填"期间，
-        // 列表投影与后台刷新并发读取会看到 Group == null（重复激活判同组、显示名都会误判）。
-        var grouped = new HashSet<ImageFile>(groups.SelectMany(group => group.Files));
-        foreach (var group in groups)
-        {
-            foreach (var file in group.Files)
+            groups = new List<PhotoGroup>(matchedFiles.Count);
+            for (int i = 0; i < matchedFiles.Count; i++)
             {
-                file.Group = group;
+                var matched = matchedFiles[i];
+                groups.Add(CreateSingleGroup(matched.File, matched.Priority, singleFormatArrays, ratingPolicy));
             }
         }
 
-        foreach (var file in allFiles)
+        var byFile = new Dictionary<StorageItemId, PhotoGroup>(matchedFiles.Count);
+        for (int i = 0; i < groups.Count; i++)
         {
-            if (!grouped.Contains(file)) file.Group = null;
+            var group = groups[i];
+            var groupFiles = group.Files;
+            for (int j = 0; j < groupFiles.Count; j++)
+                byFile.Add(groupFiles[j].File.StorageId, group);
         }
 
-        return new PhotoGroupMap(groups.ToImmutableArray(), byFile);
+        // 先回填新组，再把本次参与但已不在任何组里的文件清空：原先"先全清再回填"期间，
+        // 列表投影与后台刷新并发读取会看到 Group == null（重复激活判同组、显示名都会误判）。
+        for (int i = 0; i < groups.Count; i++)
+        {
+            var group = groups[i];
+            var groupFiles = group.Files;
+            for (int j = 0; j < groupFiles.Count; j++)
+                groupFiles[j].Group = group;
+        }
+
+        if (ungrouped != null)
+        {
+            for (int i = 0; i < ungrouped.Count; i++)
+                ungrouped[i].Group = null;
+        }
+
+        return new PhotoGroupMap(ImmutableArray.CreateRange(groups), byFile);
     }
 
     public PhotoGroup? GroupFor(ImageFile? file) =>
@@ -298,65 +440,160 @@ public sealed class PhotoGroupMap
 
     public ImageFile? RepresentativeFor(ImageFile? file) => GroupFor(file)?.Representative;
 
-    private static PhotoGroup CreateGroup(
-        ImageFile[] orderedMembers,
-        ImageFile representative,
-        string[] formatNames,
-        IReadOnlyDictionary<string, int> extPriority,
+    private static PhotoGroup CreateSingleGroup(
+        ImageFile file,
+        int formatIndex,
+        ImmutableArray<string>[] singleFormatArrays,
         IRatingPolicySource ratingPolicy)
     {
-        var allFormatNames = orderedMembers
-            .Select(file => FormatDisplayName(file.Name, formatNames, extPriority))
-            .Where(name => !string.IsNullOrEmpty(name))
-            .Distinct(StringComparer.Ordinal)
-            .Cast<string>()
-            .ToArray();
-        var companionNames = orderedMembers
-            .Where(file => !ReferenceEquals(file, representative))
-            .Select(file => FormatDisplayName(file.Name, formatNames, extPriority))
-            .Where(name => !string.IsNullOrEmpty(name))
-            .Distinct(StringComparer.Ordinal)
-            .Cast<string>()
-            .ToArray();
-        var memberKey = string.Join("\n", orderedMembers
-            .Select(file => file.File.StorageId.Value)
-            .OrderBy(value => value, StringComparer.Ordinal));
-        var displayName = companionNames.Length == 0
+        var formatNames = singleFormatArrays[formatIndex];
+        var memberId = file.File.StorageId.Value ?? string.Empty;
+        var existing = file.Group;
+        if (existing != null
+            && ReferenceEquals(existing.Representative, file)
+            && existing.Files.Count == 1
+            && existing.CompanionFormatNames.Count == 0
+            && existing.MatchesRatingPolicy(ratingPolicy)
+            && existing.FormatNames.Count == formatNames.Length
+            && (formatNames.Length == 0
+                || string.Equals(existing.FormatNames[0], formatNames[0], StringComparison.Ordinal))
+            && string.Equals(existing.MemberKey, memberId, StringComparison.Ordinal))
+        {
+            return existing;
+        }
+
+        return new PhotoGroup(
+            memberId,
+            file,
+            ImmutableArray.Create(file),
+            formatNames,
+            ImmutableArray<string>.Empty,
+            ratingPolicy);
+    }
+
+    private static PhotoGroup CreateGroup(
+        MatchedFile[] orderedMembers,
+        string[] formatNames,
+        IRatingPolicySource ratingPolicy)
+    {
+        int memberCount = orderedMembers.Length;
+        var representative = orderedMembers[0].File;
+
+        var allFormatNames = new List<string>(memberCount);
+        for (int i = 0; i < memberCount; i++)
+        {
+            var name = formatNames[orderedMembers[i].Priority];
+            if (string.IsNullOrEmpty(name) || ContainsName(allFormatNames, name)) continue;
+            allFormatNames.Add(name);
+        }
+
+        var companionNames = new List<string>(memberCount);
+        for (int i = 0; i < memberCount; i++)
+        {
+            var member = orderedMembers[i];
+            if (ReferenceEquals(member.File, representative)) continue;
+            var name = formatNames[member.Priority];
+            if (string.IsNullOrEmpty(name) || ContainsName(companionNames, name)) continue;
+            companionNames.Add(name);
+        }
+
+        var memberIds = new string[memberCount];
+        for (int i = 0; i < memberCount; i++)
+            memberIds[i] = orderedMembers[i].File.File.StorageId.Value;
+        Array.Sort(memberIds, StringComparer.Ordinal);
+        var memberKey = string.Join("\n", memberIds);
+        var displayName = companionNames.Count == 0
             ? representative.Name
             : $"{representative.Name}({string.Join('/', companionNames)})";
         var existing = representative.Group;
         if (existing != null
             && ReferenceEquals(existing.Representative, representative)
             && existing.MemberKey == memberKey
-            && existing.Files.Count == orderedMembers.Length
+            && existing.Files.Count == memberCount
             && SameMembers(existing.Files, orderedMembers)
             && existing.DisplayName == displayName
-            && existing.FormatNames.SequenceEqual(allFormatNames, StringComparer.Ordinal)
-            && existing.CompanionFormatNames.SequenceEqual(companionNames, StringComparer.Ordinal)
+            && NamesEqual(existing.FormatNames, allFormatNames)
+            && NamesEqual(existing.CompanionFormatNames, companionNames)
             && existing.MatchesRatingPolicy(ratingPolicy))
         {
             return existing;
         }
 
-        return new PhotoGroup(memberKey, representative, orderedMembers, allFormatNames, companionNames, ratingPolicy);
+        var files = new ImageFile[memberCount];
+        for (int i = 0; i < memberCount; i++) files[i] = orderedMembers[i].File;
+        return new PhotoGroup(
+            memberKey,
+            representative,
+            ImmutableArray.CreateRange(files),
+            ImmutableArray.CreateRange(allFormatNames),
+            ImmutableArray.CreateRange(companionNames),
+            ratingPolicy);
     }
 
-    private static bool SameMembers(IReadOnlyList<ImageFile> existingFiles, ImageFile[] orderedMembers)
+    private static MatchedFile[] OrderMembersStable(List<MatchedFile> members, int formatCount)
     {
-        for (int i = 0; i < orderedMembers.Length; i++)
+        var ordered = new MatchedFile[members.Count];
+        int index = 0;
+        for (int priority = 0; priority < formatCount; priority++)
         {
-            if (!ReferenceEquals(existingFiles[i], orderedMembers[i])) return false;
+            for (int i = 0; i < members.Count; i++)
+            {
+                if (members[i].Priority != priority) continue;
+                ordered[index++] = members[i];
+            }
+        }
+
+        return ordered;
+    }
+
+    private static bool ContainsName(List<string> names, string candidate)
+    {
+        for (int i = 0; i < names.Count; i++)
+        {
+            if (string.Equals(names[i], candidate, StringComparison.Ordinal)) return true;
+        }
+
+        return false;
+    }
+
+    private static bool NamesEqual(IReadOnlyList<string> existing, List<string> expected)
+    {
+        if (existing.Count != expected.Count) return false;
+        for (int i = 0; i < expected.Count; i++)
+        {
+            if (!string.Equals(existing[i], expected[i], StringComparison.Ordinal)) return false;
         }
 
         return true;
     }
 
-    private static int PriorityOf(string name, IReadOnlyDictionary<string, int> extPriority)
-        => extPriority.TryGetValue(Path.GetExtension(name), out var priority) ? priority : int.MaxValue;
+    private static bool SameMembers(IReadOnlyList<ImageFile> existingFiles, MatchedFile[] orderedMembers)
+    {
+        for (int i = 0; i < orderedMembers.Length; i++)
+        {
+            if (!ReferenceEquals(existingFiles[i], orderedMembers[i].File)) return false;
+        }
 
-    private static string? FormatDisplayName(
-        string name,
-        string[] formatNames,
-        IReadOnlyDictionary<string, int> extPriority)
-        => extPriority.TryGetValue(Path.GetExtension(name), out var priority) ? formatNames[priority] : null;
+        return true;
+    }
+
+    private readonly struct MatchedFile
+    {
+        public MatchedFile(ImageFile file, int priority)
+        {
+            File = file;
+            Priority = priority;
+        }
+
+        public ImageFile File { get; }
+
+        public int Priority { get; }
+    }
+
+    private struct GroupEntry
+    {
+        public ImageFile First;
+        public int FirstPriority;
+        public List<MatchedFile>? Members;
+    }
 }

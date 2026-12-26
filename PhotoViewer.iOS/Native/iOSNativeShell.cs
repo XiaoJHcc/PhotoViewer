@@ -536,6 +536,7 @@ public static class iOSNativeShell
             var main = _main;
             var repository = main?.SettingsRepository;
             ApplicationActivityGate.SetActive(false);
+            DiskWriteTracker.StopAcceptingNew();
             try
             {
                 if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())

@@ -96,8 +96,8 @@ public class MainViewModel : ViewModelBase, IDisposable,
                 if (cached == null) return;
                 cached.Release();
             }
-            // 切图取证(常驻,一行):与展示会话的加载日志对表可还原错位/丢显事故
-            Log.LogDebug($"CurrentFile => {(value?.Name ?? "null")}");
+            // 切图取证(常驻,一行):与展示会话的加载日志对表可还原错位/丢显事故；不记录可识别文件名
+            Log.LogDebug("CurrentFile changed: hasFile={HasFile}", value != null);
             if (_currentFile != null) _currentFile.IsCurrentImage = false;
             if (_currentFile != value) LastFile = _currentFile;
             this.RaiseAndSetIfChanged(ref _currentFile, value);

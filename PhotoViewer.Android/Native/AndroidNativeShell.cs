@@ -343,7 +343,8 @@ public static class AndroidNativeShell
     }
 
     /// <summary>
-    /// 主窗销毁（Activity 真正退出，非配置重建）：释放根视图、共享 VM、请求通道与展示会话。
+    /// 主窗销毁（Activity 真正退出，非配置重建）：释放根视图、共享 VM 与展示会话；
+    /// 请求通道与日志门面属进程级，保持开放供同进程重进沿用。
     /// 全部释放路径都幂等，重复调用安全；配置重建时保留 VM，避免丢当前文件夹。
     /// </summary>
     internal static void DisposeMain()
@@ -356,6 +357,7 @@ public static class AndroidNativeShell
         _session = null;
 
         ApplicationActivityGate.SetActive(false);
+        DiskWriteTracker.StopAcceptingNew();
         if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())
             Console.Error.WriteLine(
                 $"[Native] 退出等待写盘超时，放行：active={DiskWriteTracker.ActiveCount}");
@@ -390,6 +392,8 @@ public static class AndroidNativeShell
 
         // 上一次真正退出关闭过调度器：同进程重开时先恢复停止源与后台 worker，否则新任务永远排不到执行。
         DecodeScheduler.Restart();
+        // 上一次真正退出时关闭过写盘准入闸：同进程重进恢复受理，否则新写盘事务会被零修改拒绝。
+        DiskWriteTracker.ResumeAccepting();
 
         // SHELL-07：Android 实现手机形态；等值写入经装配冻结闸幂等，重建时不会触发冻结异常。
         LayoutCapabilities.PhoneLayoutSupported = true;
@@ -399,8 +403,8 @@ public static class AndroidNativeShell
         var settingsRepository = CreateSettingsRepository(store);
 
         // 打开请求通道先于 VM 建立：外部打开在界面就绪前即可投递，由 OpenCoordinator 顺序消费；
-        // 通道跨 Activity 生命周期保留，外部打开桥接登记因此保持等值。
-        _openRequests ??= new OpenRequestChannel();
+        // 通道跨 Activity 生命周期保留，外部打开桥接登记因此保持等值；进程级通道不随单轮协调器关闭。
+        _openRequests ??= new OpenRequestChannel(completeOnCoordinatorDispose: false);
 
         // 存储访问租约走 Android SAF 实现（校验/补取持久授权）；重建时复用已登记工厂，不再替换全局策略。
         var storageAccess = AppBootstrap.StorageAccessSessionFactory

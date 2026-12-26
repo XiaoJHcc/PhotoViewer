@@ -12,6 +12,7 @@ using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Settings;
+using RatingDbWriteMode = PhotoViewer.Core.Settings.RatingDatabaseWriteMode;
 
 namespace PhotoViewer.ViewModels.Main.File;
 
@@ -39,6 +40,16 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
 
     /// <summary>最近一次筛选构建的组信息，用于把当前文件映射回代表文件。</summary>
     private PhotoGroupMap _groups = PhotoGroupMap.Empty;
+
+    /// <summary>最近一次构建 <see cref="_groups"/> 时的分组输入快照，供筛选/排序变化时复用。</summary>
+    private IReadOnlyList<ImageFile>? _groupedSource;
+    private int _groupedSourceCount;
+    private bool _groupedSameName;
+    private bool _groupedEnableRatingDatabase;
+    private RatingDbWriteMode _groupedWriteMode;
+    private PhotoFormatRule[]? _groupedFormats;
+
+    internal PhotoGroupMap Groups => _groups;
 
     /// <summary>当前布局是否为行布局（分栏位于上下，影响列表方向、滚动条朝向、对齐方式）</summary>
     public bool IsRowLayout => _host.IsRowLayout;
@@ -118,6 +129,7 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
         _folder.AllFilesChanged += () =>
         {
             ResetMetadataVisibleCache();
+            InvalidateGroupingCache();
             ApplyFilter();
         };
         _folder.ScrollToCurrentRequested += () => ScrollToCurrentRequested?.Invoke();
@@ -314,17 +326,38 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
             }
         }
 
-        var projection = PhotoListProjection.Project(
-            _folder.AllFiles,
-            _host.Settings,
-            _filter.SelectedRatingFilters,
-            _filter.SortMode,
-            _filter.SortOrder,
-            _retainedFile);
+        PhotoListProjectionResult projection;
+        if (CanReuseGrouping())
+        {
+            projection = PhotoListProjection.ProjectWithGroups(
+                _groups,
+                _filter.SelectedRatingFilters,
+                _filter.SortMode,
+                _filter.SortOrder,
+                _retainedFile);
+        }
+        else
+        {
+            var settings = _host.Settings;
+            var allFiles = _folder.AllFiles;
+            var sameName = settings.SameNameAsOnePhoto;
+            var enableRatingDatabase = settings.EnableRatingDatabase;
+            var writeMode = settings.RatingDatabaseWriteMode;
+            var formats = PhotoListProjection.BuildFormatRules(settings);
+            projection = PhotoListProjection.Project(
+                allFiles,
+                settings,
+                _filter.SelectedRatingFilters,
+                _filter.SortMode,
+                _filter.SortOrder,
+                _retainedFile,
+                formats);
+            CaptureGroupingKey(allFiles, sameName, enableRatingDatabase, writeMode, formats);
+        }
 
         _groups = projection.Groups;
         // FILTER-04：先提交列表与条件计数，再做后续通知，保证业务计数与列表来自同一次投影。
-        FilteredFiles = projection.Items.ToList();
+        FilteredFiles = projection.Items as List<ImageFile> ?? projection.Items.ToList();
         _filter.UpdateRatingCounts(projection.RatingCounts);
         FilterProjectionChanged?.Invoke();
 
@@ -340,6 +373,73 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
         }
 
         _filter.RaiseFilteredCountChanged();
+    }
+
+    private bool CanReuseGrouping()
+    {
+        if (_groupedFormats is null) return false;
+        var allFiles = _folder.AllFiles;
+        if (!ReferenceEquals(_groupedSource, allFiles) || _groupedSourceCount != allFiles.Count) return false;
+        var settings = _host.Settings;
+        if (_groupedSameName != settings.SameNameAsOnePhoto
+            || _groupedEnableRatingDatabase != settings.EnableRatingDatabase
+            || _groupedWriteMode != settings.RatingDatabaseWriteMode)
+        {
+            return false;
+        }
+
+        return FormatsMatch(_groupedFormats, settings.FileFormats);
+    }
+
+    private void CaptureGroupingKey(
+        IReadOnlyList<ImageFile> source,
+        bool sameName,
+        bool enableRatingDatabase,
+        RatingDbWriteMode writeMode,
+        PhotoFormatRule[] formats)
+    {
+        _groupedSource = source;
+        _groupedSourceCount = source.Count;
+        _groupedSameName = sameName;
+        _groupedEnableRatingDatabase = enableRatingDatabase;
+        _groupedWriteMode = writeMode;
+        _groupedFormats = formats;
+    }
+
+    private void InvalidateGroupingCache()
+    {
+        _groupedSource = null;
+        _groupedSourceCount = 0;
+        _groupedFormats = null;
+    }
+
+    private static bool FormatsMatch(
+        PhotoFormatRule[] snapshot,
+        IReadOnlyList<SettingsViewModel.FileFormatItem> current)
+    {
+        if (snapshot.Length != current.Count) return false;
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            var expected = snapshot[i];
+            var item = current[i];
+            if (expected.IsEnabled != item.IsEnabled
+                || !string.Equals(expected.Id, item.Id, StringComparison.Ordinal)
+                || !string.Equals(expected.DisplayName, item.DisplayName, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var expectedExtensions = expected.Extensions;
+            var extensions = item.Extensions;
+            if (expectedExtensions.Count != extensions.Length) return false;
+            for (int j = 0; j < extensions.Length; j++)
+            {
+                if (!string.Equals(expectedExtensions[j], extensions[j], StringComparison.Ordinal))
+                    return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>与文件源当前快照同步 StorageId 索引，供缓存状态回调 O(1) 定位文件。</summary>
@@ -360,11 +460,16 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     private void ApplySort()
     {
         // FILTER-02：遇到相同排序值时以文件源顺序为准，而非上一次选用的排序键。
-        var displayed = _filteredFiles.ToHashSet();
-        var sorted = PhotoListProjection.SortItems(
-            _groups.Representatives.Where(displayed.Contains).ToList(),
-            _filter.SortMode,
-            _filter.SortOrder);
+        var displayed = new HashSet<ImageFile>(_filteredFiles);
+        var groups = _groups.Groups;
+        var sortable = new List<ImageFile>(displayed.Count);
+        for (int i = 0; i < groups.Count; i++)
+        {
+            var representative = groups[i].Representative;
+            if (displayed.Contains(representative)) sortable.Add(representative);
+        }
+
+        var sorted = PhotoListProjection.SortItems(sortable, _filter.SortMode, _filter.SortOrder);
         if (!sorted.SequenceEqual(_filteredFiles)) FilteredFiles = sorted;
         ScrollToCurrent();
     }
@@ -388,14 +493,15 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     /// </summary>
     private void ApplyRatingFilterOnly()
     {
-        int groupCount = _groups.Groups.Count;
+        var groups = _groups.Groups;
+        int groupCount = groups.Count;
         if (groupCount == 0 && _folder.AllFiles.Count > 0)
         {
             ApplyFilter();
             return;
         }
 
-        var counts = PhotoListProjection.CountRatings(_groups.Representatives);
+        var counts = PhotoListProjection.CountRatings(groups);
         if (!_filter.IsRatingFilterActive && _filteredFiles.Count == groupCount)
         {
             _filter.UpdateRatingCounts(counts);
@@ -404,20 +510,34 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
             return;
         }
 
-        var ratingKeys = _filter.SelectedRatingFilters;
-        var matching = new HashSet<ImageFile>();
-        foreach (var file in _groups.Representatives)
+        var matcher = PhotoListProjection.CreateRatingFilter(_filter.SelectedRatingFilters);
+        var matching = new HashSet<ImageFile>(groupCount);
+        for (int i = 0; i < groupCount; i++)
         {
-            if (ReferenceEquals(file, _retainedFile) || PhotoListProjection.MatchesAnyRating(file, ratingKeys))
+            var file = groups[i].Representative;
+            if (ReferenceEquals(file, _retainedFile) || matcher.Matches(file))
                 matching.Add(file);
         }
 
-        if (matching.Count == _filteredFiles.Count && _filteredFiles.All(matching.Contains))
+        if (matching.Count == _filteredFiles.Count)
         {
-            _filter.UpdateRatingCounts(counts);
-            FilterProjectionChanged?.Invoke();
-            _filter.RaiseFilteredCountChanged();
-            return;
+            bool allPresent = true;
+            for (int i = 0; i < _filteredFiles.Count; i++)
+            {
+                if (!matching.Contains(_filteredFiles[i]))
+                {
+                    allPresent = false;
+                    break;
+                }
+            }
+
+            if (allPresent)
+            {
+                _filter.UpdateRatingCounts(counts);
+                FilterProjectionChanged?.Invoke();
+                _filter.RaiseFilteredCountChanged();
+                return;
+            }
         }
 
         if (_host.CurrentFile is { } anchorFile)
@@ -430,26 +550,37 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
             }
         }
 
-        var kept = _filteredFiles.Where(matching.Contains).ToList();
+        var kept = new List<ImageFile>(_filteredFiles.Count);
+        for (int i = 0; i < _filteredFiles.Count; i++)
+        {
+            var file = _filteredFiles[i];
+            if (matching.Contains(file)) kept.Add(file);
+        }
+
         if (kept.Count == matching.Count)
         {
             FilteredFiles = kept;
         }
         else if (_folder.AreRatingsLoaded)
         {
-            FilteredFiles = PhotoListProjection.SortItems(
-                _groups.Representatives.Where(matching.Contains).ToList(),
-                _filter.SortMode,
-                _filter.SortOrder);
+            var sortable = new List<ImageFile>(matching.Count);
+            for (int i = 0; i < groupCount; i++)
+            {
+                var file = groups[i].Representative;
+                if (matching.Contains(file)) sortable.Add(file);
+            }
+
+            FilteredFiles = PhotoListProjection.SortItems(sortable, _filter.SortMode, _filter.SortOrder);
         }
         else
         {
-            var keptSet = kept.ToHashSet();
-            foreach (var file in _groups.Representatives)
+            var keptSet = new HashSet<ImageFile>(kept);
+            for (int i = 0; i < groupCount; i++)
             {
-                if (matching.Contains(file) && keptSet.Add(file))
-                    kept.Add(file);
+                var file = groups[i].Representative;
+                if (matching.Contains(file) && keptSet.Add(file)) kept.Add(file);
             }
+
             FilteredFiles = kept;
         }
 

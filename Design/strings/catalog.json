@@ -1176,6 +1176,11 @@
         "detail": "string"
       }
     },
+    "reason.sidecarAmbiguous": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "发现多个同名.xmp文件，无法唯一确定写入目标"
+    },
     "reason.sidecarEmpty": {
       "group": "reason",
       "spec": "RATING-03",

@@ -41,7 +41,7 @@ public static class RatingSyncPlanner
             {
                 var cell = FindCell(row, column.Id);
                 var plan = BuildCellPlan(
-                    workspace, row, column, standardColumn, standardValue, cell, options);
+                    workspace, row, column, standardColumn, standardValue, cell, visibleById, options);
                 planned[(row.RowId, column.Id)] = plan;
             }
         }
@@ -61,6 +61,7 @@ public static class RatingSyncPlanner
         RatingSyncColumn? standardColumn,
         int? standardValue,
         RatingSyncCell? cell,
+        IReadOnlyDictionary<string, RatingSyncColumn> visibleById,
         RatingSyncPlanOptions options)
     {
         var before = cell?.Snapshot;
@@ -128,7 +129,7 @@ public static class RatingSyncPlanner
             return PlanSidecarCell(row, column, standard, before, cell, options);
 
         if (column.Kind == RatingSyncColumnKind.EmbeddedFormat)
-            return PlanEmbeddedCell(workspace, row, column, standard, before, cell, options);
+            return PlanEmbeddedCell(workspace, row, column, standard, before, cell, visibleById, options);
 
         return Unsupported(
             row, column, RatingSyncCellActionKind.UnsupportedReadOnly, standard, before,
@@ -161,12 +162,22 @@ public static class RatingSyncPlanner
         int standard,
         XmpRatingSnapshot? before,
         RatingSyncCell cell,
+        IReadOnlyDictionary<string, RatingSyncColumn> visibleById,
         RatingSyncPlanOptions options)
     {
         if (cell.NoEmbeddedXmpPacket)
         {
-            var sidecarCell = FindSidecarCell(workspace, row, column.ScopeId);
-            if (!options.AllowCreateSidecar)
+            var sidecarColumn = FindSidecarColumn(workspace, column.ScopeId);
+            var sidecarCell = sidecarColumn is null ? null : FindCell(row, sidecarColumn.Id);
+            // 通过内嵌列间接新建/更新 .xmp 必须先获得对应 XMP 目标列的显式授权：
+            // 该列必须可见且可写、被显式勾选为目标，且不能是标准列。
+            bool sidecarAuthorized = options.AllowCreateSidecar
+                && sidecarColumn is not null
+                && visibleById.ContainsKey(sidecarColumn.Id)
+                && options.TargetColumnIds.Contains(sidecarColumn.Id)
+                && !string.Equals(sidecarColumn.Id, options.StandardColumnId, StringComparison.Ordinal)
+                && sidecarColumn.IsWritable;
+            if (!sidecarAuthorized)
             {
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedNoXmpPacket, standard, before,
@@ -175,8 +186,7 @@ public static class RatingSyncPlanner
 
             if (sidecarCell is not { Exists: true })
             {
-                if ((cell.Folder?.Capabilities.CreateChild ?? StorageCapability.Unsupported)
-                    == StorageCapability.Unsupported)
+                if (cell.Folder?.Capabilities.AtomicCreate != StorageCapability.Supported)
                 {
                     return Unsupported(
                         row, column, RatingSyncCellActionKind.UnsupportedReadOnly,
@@ -196,21 +206,22 @@ public static class RatingSyncPlanner
                     detail: Strings.Sync.DetailCreateSidecar);
             }
 
-            if ((sidecarCell.File?.Capabilities.RandomAccessWrite ?? StorageCapability.Unsupported)
-                == StorageCapability.Unsupported)
-            {
-                return Unsupported(
-                    row, column, RatingSyncCellActionKind.UnsupportedReadOnly,
-                    standard, sidecarCell.Snapshot,
-                    Strings.Sync.DetailSidecarNotWritable);
-            }
-
             if (sidecarCell.Snapshot.State is
                 XmpRatingState.Invalid or XmpRatingState.Conflict or XmpRatingState.Unreadable)
             {
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedCorrupt, standard, sidecarCell.Snapshot,
                     Strings.Sync.DetailSidecarUnreadable);
+            }
+
+            if (!sidecarCell.IsWritable
+                || (sidecarCell.File?.Capabilities.RandomAccessWrite ?? StorageCapability.Unsupported)
+                    == StorageCapability.Unsupported)
+            {
+                return Unsupported(
+                    row, column, RatingSyncCellActionKind.UnsupportedReadOnly,
+                    standard, sidecarCell.Snapshot,
+                    Strings.Sync.DetailSidecarNotWritable);
             }
 
             var fallbackDecision = Decide(standard, sidecarCell.Snapshot.ValueOrNull, options.ConflictPolicy);
@@ -286,8 +297,7 @@ public static class RatingSyncPlanner
 
         if (options.AllowCreateSidecar)
         {
-            if ((cell.Folder?.Capabilities.CreateChild ?? StorageCapability.Unsupported)
-                == StorageCapability.Unsupported)
+            if (cell.Folder?.Capabilities.AtomicCreate != StorageCapability.Supported)
             {
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedReadOnly, standard, before,
@@ -382,9 +392,8 @@ public static class RatingSyncPlanner
     private static RatingSyncCell? FindCell(RatingSyncRow row, string columnId) =>
         row.Cells.TryGetValue(columnId, out var cell) ? cell : null;
 
-    private static RatingSyncCell? FindSidecarCell(
+    private static RatingSyncColumn? FindSidecarColumn(
         RatingSyncWorkspace workspace,
-        RatingSyncRow row,
         string scopeId)
     {
         foreach (var column in workspace.AllColumns)
@@ -392,7 +401,7 @@ public static class RatingSyncPlanner
             if (column.Kind == RatingSyncColumnKind.SidecarXmp
                 && string.Equals(column.ScopeId, scopeId, StringComparison.Ordinal))
             {
-                return FindCell(row, column.Id);
+                return column;
             }
         }
 

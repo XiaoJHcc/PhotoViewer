@@ -327,6 +327,7 @@ public static class MacNativeApplication
         public override void WillTerminate(NSNotification notification)
         {
             ApplicationActivityGate.SetActive(false);
+            DiskWriteTracker.StopAcceptingNew();
             try
             {
                 if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())

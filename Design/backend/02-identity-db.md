@@ -11,7 +11,7 @@
   - `CaptureWallTime` 只采信 EXIF `DateTimeOriginal` 或协议提供的真实拍摄时间，截断至秒并置为 `DateTimeKind.Unspecified`，不做时区换算。
   - `CaptureTzOffset` 只采信规范偏移并格式化为 `±HH:mm`；超出 ±14 小时或格式非法置 `null`。
   - `CaptureSubSec` 取前 3 位 ASCII 数字，不足右补零；无数字置 `null`。
-  - `CameraMake`、`CameraModel` 执行 `trim + 大写`；`CameraSerial` 执行 `trim`；`OriginalStem` 去路径、去扩展名后转小写；`PtpUmid`、`ImageUniqueId`、`LegacyFingerprint` 执行 `trim + 小写`。
+  - `CameraMake`、`CameraModel` 执行 `trim + 大写`；`CameraSerial` 执行 `trim`；原始文件名进入领域时只去一次路径与最后一级扩展名得到 `OriginalStem`（如 `DSC.001.jpg` → `dsc.001`），对已规范化的 `OriginalStem` 与别名执行 `trim + 小写` 且必须对任意次往返幂等，不得二次剥离点号后缀；`PtpUmid`、`ImageUniqueId`、`LegacyFingerprint` 执行 `trim + 小写`。
   - 曝光参数整数化：`FocalLengthX100`、`ApertureX100`、`ExposureUs`、`Iso`。
 - **禁止与故障**：
   - 禁止以文件修改时间、创建时间、文件名日期猜测或解码时间回填 `CaptureWallTime`。
@@ -56,11 +56,11 @@
 - **意图**：区分跨设备用户资产身份与本地特征缓存键，并定死指纹输入口径，使其跨机器、跨时区稳定。
 - **规则**：
   - **资产身份**：`PhotoIdentityProbe` + `asset_id`（UUIDv7），服务于 `library.db` 的资产追踪与星级同步。
-  - **特征缓存键**：`PhotoFingerprint = lower_hex(SHA1(UTF8("v1\0" + stem + "\0" + time + "\0" + subsec)))`，只服务于 `features.db` 与进程内派生分析缓存，以共享同次曝光 RAW+JPG/HEIF 的特征。
-    - `stem`：去扩展名后 `ToLowerInvariant`；
+  - **特征缓存键**：`PhotoFingerprint = lower_hex(SHA1(UTF8("v2\0" + stem + "\0" + time + "\0" + subsec)))`，只服务于 `features.db` 与进程内派生分析缓存，以共享同次曝光 RAW+JPG/HEIF 的特征。
+    - `stem`：仅在原始文件名进入入口时剥离一次扩展名，指纹计算本身只做 `trim + ToLowerInvariant`，不二次去扩展名（多点文件名 `DSC.001.jpg` 与 `DSC.002.jpg` 保持独立键，并与历史 `v1` 缓存自然隔离）；
     - `time`：优先 EXIF 拍摄墙钟，按原值格式化为 `yyyy-MM-ddTHH:mm:ss`（不做时区换算）；无 EXIF 拍摄时间时统一回退文件修改时间（先转为 UTC 再格式化）；两者皆无则视为无法计算指纹，不写入 `features.db`；
     - `subsec`：同 `IDEN-01` 的 3 位规则，无则空串。
-  - `photo_identities.legacy_fingerprint` 只由真实拍摄墙钟计算（不含修改时间回退），作为兼容检索列。
+  - `photo_identities.legacy_fingerprint` 只由真实拍摄墙钟计算（不含修改时间回退），作为兼容检索列。永久库存量行与别名无损保留，对历史上已被截断而无法反推原多点后缀的旧记录不猜测归并，命中多候选时按 `IDEN-02` 报告 `Ambiguous`。
 - **禁止与故障**：
   - 禁止以 `PhotoFingerprint` 代替 `PhotoIdentityMatcher` 归并资产或仲裁星级。
   - 指纹格式或输入口径变化必须提升前缀版本（`v1` → `v2`），不得静默改变既有键的含义。
@@ -108,7 +108,7 @@
 - **意图**：特征库清除或重建期间不出现句柄占用失败，也不出现删库后在途任务的幽灵回写；该安全性由门面自身保证，不依赖调用方自觉。
 - **规则**：
   - `PhotoDatabase` 维护写入代际：每个写入任务开始时取得当前代际，提交时在门面内复核，代际已变化则丢弃本次写入。批量索引、单图 CLS 回写与评分快照更新全部经此门控（`AI-03`、`DATA-06`）。
-  - `DeleteDatabaseAsync` 在初始化独占锁内依次执行：推进代际 → 重置初始化标志 → `SqliteConnection.ClearAllPools()` → 删除主库及 `-wal`/`-shm` → 重建并配置 WAL 与空表 → 恢复初始化状态 → 发布库重置事件。
+  - `DeleteDatabaseAsync` 先校验路径安全（拒绝 `library.db`、`io_cache.db`、`-wal`/`-shm`/`-journal` 侧文件、目录及非法路径），再经写闸与读租约协调执行：推进写入代际 → 排空门面内活跃读租约 → 对兼容 schema 的存活库优先在单次 `IMMEDIATE` 事务内清空三张特征表（避免对存活库或 POSIX 活跃读者 `unlink` 主库或误删 `-wal`/`-shm` 造成库分裂），随后执行 `PRAGMA wal_checkpoint(TRUNCATE)` 并检查 `busy` 返回值，空闲时回收物理空间、忙时安全保留 WAL 交由后续自动收口；仅当库损坏或 schema 不兼容无法事务清空时才清连接池并先删主库，且仅在主库确实删除后才清理侧文件 → 释放锁后发布库重置事件。
   - 进程内派生缓存（`DinoFeatureCache`、`ShakeFlagService`、`AnalysisResultCache`）订阅库重置事件并全量失效；编排方在清库前取消在途批量索引只为节省无效计算。
 - **禁止与故障**：
   - 清除入口不得触碰 `library.db` 与 `io_cache.db`；门面不得直接调用 B2 缓存（`ARCH-01`）。

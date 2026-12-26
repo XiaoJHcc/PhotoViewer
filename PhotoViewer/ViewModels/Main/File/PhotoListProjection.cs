@@ -86,20 +86,62 @@ public static class PhotoListProjection
     {
         ArgumentNullException.ThrowIfNull(allFiles);
         ArgumentNullException.ThrowIfNull(settings);
+        return Project(
+            allFiles,
+            settings,
+            ratingKeys,
+            sortMode,
+            sortOrder,
+            retainedFile,
+            BuildFormatRules(settings));
+    }
+
+    internal static PhotoListProjectionResult Project(
+        IReadOnlyList<ImageFile> allFiles,
+        SettingsViewModel settings,
+        IReadOnlyCollection<string>? ratingKeys,
+        SortMode sortMode,
+        SortOrder sortOrder,
+        ImageFile? retainedFile,
+        PhotoFormatRule[] formatRules)
+    {
+        ArgumentNullException.ThrowIfNull(allFiles);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(formatRules);
 
         var groups = PhotoGroupMap.Build(
             allFiles,
             settings.SameNameAsOnePhoto,
-            BuildFormatRules(settings),
+            formatRules,
             new SettingsRatingPolicySource(settings));
 
-        var items = groups.Representatives
-            .Where(file => ReferenceEquals(file, retainedFile) || MatchesAnyRating(file, ratingKeys))
-            .ToList();
+        return ProjectWithGroups(groups, ratingKeys, sortMode, sortOrder, retainedFile);
+    }
+
+    /// <summary>使用已构建的 <see cref="PhotoGroupMap"/> 重新投影筛选、排序与计数，不重建分组。</summary>
+    internal static PhotoListProjectionResult ProjectWithGroups(
+        PhotoGroupMap groups,
+        IReadOnlyCollection<string>? ratingKeys,
+        SortMode sortMode,
+        SortOrder sortOrder,
+        ImageFile? retainedFile = null)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+        var matcher = RatingFilterMatcher.Create(ratingKeys);
+        var groupList = groups.Groups;
+        var items = new List<ImageFile>(groupList.Count);
+        var counter = new RatingCounter();
+        for (int i = 0; i < groupList.Count; i++)
+        {
+            var representative = groupList[i].Representative;
+            counter.Add(representative);
+            if (ReferenceEquals(representative, retainedFile) || matcher.Matches(representative))
+                items.Add(representative);
+        }
 
         return new PhotoListProjectionResult(groups, SortItems(items, sortMode, sortOrder))
         {
-            RatingCounts = CountRatings(groups.Representatives),
+            RatingCounts = counter.ToDictionary(),
         };
     }
 
@@ -152,69 +194,164 @@ public static class PhotoListProjection
     /// </summary>
     internal static IReadOnlyDictionary<string, int> CountRatings(IEnumerable<ImageFile> representatives)
     {
-        var counts = new Dictionary<string, int>(RatingCountKeys.Length, StringComparer.Ordinal);
-        foreach (var key in RatingCountKeys) counts[key] = 0;
+        var counter = new RatingCounter();
+        foreach (var file in representatives) counter.Add(file);
+        return counter.ToDictionary();
+    }
 
-        foreach (var file in representatives)
-        {
-            counts[AllRatings]++;
-
-            var state = file.RatingState;
-            var rating = file.Rating;
-            if (HasNumericValue(state))
-            {
-                switch (rating)
-                {
-                    case 0: counts["None"]++; break;
-                    case 1: counts["Eq1"]++; break;
-                    case 2: counts["Eq2"]++; break;
-                    case 3: counts["Eq3"]++; break;
-                    case 4: counts["Eq4"]++; break;
-                    case 5: counts["Eq5"]++; break;
-                }
-            }
-            else if (state == XmpRatingState.Rejected)
-            {
-                counts["Rejected"]++;
-            }
-
-            if (file.HasRatingConflict) counts["Conflict"]++;
-        }
-
-        return counts;
+    internal static IReadOnlyDictionary<string, int> CountRatings(IReadOnlyList<PhotoGroup> groups)
+    {
+        var counter = new RatingCounter();
+        for (int i = 0; i < groups.Count; i++) counter.Add(groups[i].Representative);
+        return counter.ToDictionary();
     }
 
     internal static bool MatchesAnyRating(ImageFile file, IReadOnlyCollection<string>? ratingKeys)
-        => ratingKeys is not { Count: > 0 } || ratingKeys.Any(key => MatchesRating(file, key));
+        => RatingFilterMatcher.Create(ratingKeys).Matches(file);
 
-    private static bool MatchesRating(ImageFile file, string ratingKey)
-    {
-        var rating = file.Rating;
-        var state = file.RatingState;
-        // 数字档只按代表文件的内嵌值命中；代表为 Invalid/Unreadable/Conflict 时不命中任何数字档。
-        // 冲突是独立维度：数字命中不消除冲突，冲突也不改写数字结果。
-        return ratingKey switch
-        {
-            "None" => HasNumericValue(state) && rating == 0,
-            "Rejected" => state == XmpRatingState.Rejected,
-            "Eq1" => HasNumericValue(state) && rating == 1,
-            "Eq2" => HasNumericValue(state) && rating == 2,
-            "Eq3" => HasNumericValue(state) && rating == 3,
-            "Eq4" => HasNumericValue(state) && rating == 4,
-            "Eq5" => HasNumericValue(state) && rating == 5,
-            "Conflict" => file.HasRatingConflict,
-            AllRatings => true,
-            _ => false
-        };
-    }
+    internal static RatingFilterMatcher CreateRatingFilter(IReadOnlyCollection<string>? ratingKeys)
+        => RatingFilterMatcher.Create(ratingKeys);
 
     private static bool HasNumericValue(XmpRatingState state) =>
         state is XmpRatingState.Missing or XmpRatingState.Rated;
 
-    private static PhotoFormatRule[] BuildFormatRules(SettingsViewModel settings) =>
-        settings.FileFormats
-            .Select(item => new PhotoFormatRule(item.Id, item.DisplayName, item.Extensions, item.IsEnabled))
-            .ToArray();
+    private struct RatingCounter
+    {
+        private int _all;
+        private int _none;
+        private int _eq1;
+        private int _eq2;
+        private int _eq3;
+        private int _eq4;
+        private int _eq5;
+        private int _rejected;
+        private int _conflict;
+
+        public void Add(ImageFile file)
+        {
+            _all++;
+            var state = file.RatingState;
+            var rating = file.Rating;
+            if (PhotoListProjection.HasNumericValue(state))
+            {
+                switch (rating)
+                {
+                    case 0: _none++; break;
+                    case 1: _eq1++; break;
+                    case 2: _eq2++; break;
+                    case 3: _eq3++; break;
+                    case 4: _eq4++; break;
+                    case 5: _eq5++; break;
+                }
+            }
+            else if (state == XmpRatingState.Rejected)
+            {
+                _rejected++;
+            }
+
+            if (file.HasRatingConflict) _conflict++;
+        }
+
+        public IReadOnlyDictionary<string, int> ToDictionary()
+        {
+            if (_all == 0) return PhotoListProjection.EmptyRatingCounts;
+            return new Dictionary<string, int>(PhotoListProjection.RatingCountKeys.Length, StringComparer.Ordinal)
+            {
+                [PhotoListProjection.AllRatings] = _all,
+                ["None"] = _none,
+                ["Eq1"] = _eq1,
+                ["Eq2"] = _eq2,
+                ["Eq3"] = _eq3,
+                ["Eq4"] = _eq4,
+                ["Eq5"] = _eq5,
+                ["Rejected"] = _rejected,
+                ["Conflict"] = _conflict,
+            };
+        }
+    }
+
+    internal readonly struct RatingFilterMatcher
+    {
+        private const byte NoneBit = 1 << 0;
+        private const byte Eq1Bit = 1 << 1;
+        private const byte Eq2Bit = 1 << 2;
+        private const byte Eq3Bit = 1 << 3;
+        private const byte Eq4Bit = 1 << 4;
+        private const byte Eq5Bit = 1 << 5;
+        private const byte RejectedBit = 1 << 6;
+        private const byte ConflictBit = 1 << 7;
+
+        private readonly byte _bits;
+        private readonly bool _all;
+
+        private RatingFilterMatcher(bool all, byte bits)
+        {
+            _all = all;
+            _bits = bits;
+        }
+
+        internal static RatingFilterMatcher Create(IReadOnlyCollection<string>? ratingKeys)
+        {
+            if (ratingKeys is not { Count: > 0 }) return new RatingFilterMatcher(all: true, bits: 0);
+            bool all = false;
+            byte bits = 0;
+            foreach (var key in ratingKeys)
+            {
+                switch (key)
+                {
+                    case PhotoListProjection.AllRatings: all = true; break;
+                    case "None": bits |= NoneBit; break;
+                    case "Eq1": bits |= Eq1Bit; break;
+                    case "Eq2": bits |= Eq2Bit; break;
+                    case "Eq3": bits |= Eq3Bit; break;
+                    case "Eq4": bits |= Eq4Bit; break;
+                    case "Eq5": bits |= Eq5Bit; break;
+                    case "Rejected": bits |= RejectedBit; break;
+                    case "Conflict": bits |= ConflictBit; break;
+                }
+            }
+
+            return new RatingFilterMatcher(all, bits);
+        }
+
+        public bool Matches(ImageFile file)
+        {
+            if (_all) return true;
+            byte bits = _bits;
+            if (bits == 0) return false;
+
+            var state = file.RatingState;
+            var rating = file.Rating;
+            // 数字档只按代表文件的内嵌值命中；代表为 Invalid/Unreadable/Conflict 时不命中任何数字档。
+            // 冲突是独立维度：数字命中不消除冲突，冲突也不改写数字结果。
+            if (PhotoListProjection.HasNumericValue(state))
+            {
+                if (rating >= 0 && rating <= 5 && (bits & (1 << rating)) != 0) return true;
+            }
+            else if (state == XmpRatingState.Rejected && (bits & RejectedBit) != 0)
+            {
+                return true;
+            }
+
+            return (bits & ConflictBit) != 0 && file.HasRatingConflict;
+        }
+    }
+
+    internal static PhotoFormatRule[] BuildFormatRules(SettingsViewModel settings)
+    {
+        var formats = settings.FileFormats;
+        var rules = new PhotoFormatRule[formats.Count];
+        for (int i = 0; i < formats.Count; i++)
+        {
+            var item = formats[i];
+            var extensions = item.Extensions;
+            var copied = new string[extensions.Length];
+            Array.Copy(extensions, copied, extensions.Length);
+            rules[i] = new PhotoFormatRule(item.Id, item.DisplayName, copied, item.IsEnabled);
+        }
+
+        return rules;
+    }
 }
 
 /// <summary>生产策略来源：每次读取当前设置，组对象不固化构造期快照（EXIF-04）。</summary>

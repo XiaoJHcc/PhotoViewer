@@ -14,6 +14,7 @@ public static class DiskWriteTracker
 {
     private static readonly object Gate = new();
     private static int _active;
+    private static bool _accepting = true;
     private static TaskCompletionSource _idle = NewIdleSource();
 
     /// <summary>契约自检同步点：空闲信号唤醒后、复核活跃计数前触发；生产为 null。</summary>
@@ -25,10 +26,41 @@ public static class DiskWriteTracker
         get { lock (Gate) return _active; }
     }
 
+    /// <summary>写盘准入闸当前是否受理新的不可取消写盘区间。</summary>
+    public static bool IsAccepting
+    {
+        get { lock (Gate) return _accepting; }
+    }
+
+    /// <summary>停止受理新的写盘区间（宿主退出前调用）；已进入的区间继续完成并照常等待。</summary>
+    public static void StopAcceptingNew()
+    {
+        lock (Gate) _accepting = false;
+    }
+
+    /// <summary>恢复受理新的写盘区间（Android 同进程重建与契约自检清理用）。</summary>
+    public static void ResumeAccepting()
+    {
+        lock (Gate) _accepting = true;
+    }
+
     /// <summary>进入一个不可取消写盘区间；Dispose 时成对退出。</summary>
     public static IDisposable Begin()
     {
         lock (Gate) _active++;
+        return new WriteScope();
+    }
+
+    /// <summary>
+    /// 在写盘准入闸受理时进入一个不可取消写盘区间；闸已关闭时返回 null（调用方零修改拒绝）。
+    /// </summary>
+    public static IDisposable? TryBegin()
+    {
+        lock (Gate)
+        {
+            if (!_accepting) return null;
+            _active++;
+        }
         return new WriteScope();
     }
 

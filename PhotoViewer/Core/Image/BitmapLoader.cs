@@ -42,6 +42,60 @@ public static class BitmapLoader
     private static readonly InflightDecodeCoordinator Decode =
         new(Store, Eviction, () => _presentationDecoder, () => _encodingPolicy);
     private static readonly AnalysisImageFacade Analysis = new(Store, Eviction, Decode);
+    private static readonly object DisplaySessionsGate = new();
+    private static readonly List<PhotoLoadSession> DisplaySessions = new();
+
+    /// <summary>登记活动展示会话：失效广播与自写修订刷新需要查询其修订快照。</summary>
+    internal static void RegisterDisplaySession(PhotoLoadSession session)
+    {
+        lock (DisplaySessionsGate) DisplaySessions.Add(session);
+    }
+
+    /// <summary>注销展示会话（释放时调用，之后不再参与修订查询与自写通知）。</summary>
+    internal static void UnregisterDisplaySession(PhotoLoadSession session)
+    {
+        lock (DisplaySessionsGate) DisplaySessions.Remove(session);
+    }
+
+    private static PhotoLoadSession[]? SnapshotDisplaySessions()
+    {
+        lock (DisplaySessionsGate)
+        {
+            if (DisplaySessions.Count == 0) return null;
+            var sessions = new PhotoLoadSession[DisplaySessions.Count];
+            DisplaySessions.CopyTo(sessions);
+            return sessions;
+        }
+    }
+
+    /// <summary>查询所有活动展示会话中指定存储身份的当前展示/加载修订（去重非空）。</summary>
+    internal static IReadOnlyList<StorageRevision> GetActiveDisplayedRevisions(string storageId)
+    {
+        if (string.IsNullOrEmpty(storageId)) return Array.Empty<StorageRevision>();
+        var sessions = SnapshotDisplaySessions();
+        if (sessions == null) return Array.Empty<StorageRevision>();
+        List<StorageRevision>? revisions = null;
+        foreach (var session in sessions)
+        {
+            if (session.TryGetRevisionFor(storageId) is not { } revision) continue;
+            if (revisions == null)
+            {
+                revisions = new List<StorageRevision>(1) { revision };
+                continue;
+            }
+            bool duplicate = false;
+            foreach (var existing in revisions)
+            {
+                if (existing == revision)
+                {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) revisions.Add(revision);
+        }
+        return revisions ?? (IReadOnlyList<StorageRevision>)Array.Empty<StorageRevision>();
+    }
 
     /// <summary>
     /// 指定尺寸档在当下压力下协商的展示编码每像素字节数，用于准入估算与设置页预算提示；
@@ -110,6 +164,123 @@ public static class BitmapLoader
         remove => Store.CacheStatusChanged -= value;
     }
 
+    /// <summary>存储身份像素代际推进事件:(存储身份, 新代际)；订阅方自行封送到所需线程。</summary>
+    public static event Action<string, long>? StorageInvalidated
+    {
+        add => Store.StorageInvalidated += value;
+        remove => Store.StorageInvalidated -= value;
+    }
+
+    /// <summary>当前存储身份的像素代际；从未失效为 0。</summary>
+    public static long GetStorageEpoch(string filePath) => Store.GetStorageEpoch(filePath);
+
+    /// <summary>
+    /// 推进存储身份像素代际：取消/脱离同身份在途解码并失效全部尺寸档（Thumb/Proxy/Full）的缓存条目。
+    /// 冷路径（无缓存条目且无活动跟踪）不记录代际、不广播事件，直接返回 0。
+    /// </summary>
+    public static long InvalidateStorage(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath) || !Store.IsTracked(filePath)) return 0;
+        Decode.CancelOrDetachInFlight(filePath);
+        return Store.InvalidateStorage(filePath);
+    }
+
+    /// <summary>批量失效存储身份；冷路径逐项 O(1) 跳过，不产生事件与代际记录。</summary>
+    internal static void InvalidateTrackedStorages(IEnumerable<string> storageIds)
+    {
+        ArgumentNullException.ThrowIfNull(storageIds);
+        foreach (var storageId in storageIds)
+        {
+            if (string.IsNullOrEmpty(storageId)) continue;
+            InvalidateStorage(storageId);
+        }
+    }
+
+    /// <summary>获取一条存储跟踪引用（在途解码、缩略图加载、展示会话与即时分析缓存共用）。</summary>
+    internal static void AcquireStorageTracking(string filePath) => Store.AcquireTracking(filePath);
+
+    /// <summary>释放一条存储跟踪引用；最后一个引用释放且无缓存条目时回收该路径代际记录。</summary>
+    internal static void ReleaseStorageTracking(string filePath) => Store.ReleaseTracking(filePath);
+
+    /// <summary>验收断言：当前保留的存储代际记录数。</summary>
+    internal static int TrackedStorageEpochCountForTest => Store.TrackedEpochCount;
+
+    /// <summary>验收断言：当前持有活动跟踪引用的路径数。</summary>
+    internal static int ActiveStorageTrackingCountForTest => Store.ActiveTrackingCount;
+
+    /// <summary>取指定路径各尺寸档缓存条目记录的去重非空内容修订。</summary>
+    internal static IReadOnlyList<StorageRevision> GetRecordedContentRevisions(string filePath)
+        => Store.GetRecordedContentRevisions(filePath);
+
+    /// <summary>
+    /// 本应用自身纯元数据写入后的修订刷新：更新缓存条目的已观察修订并通知同代际活动展示会话，
+    /// 不推进像素代际、不失效像素缓存。
+    /// </summary>
+    public static void RecordSelfMetadataWrite(string filePath, StorageRevision? newRevision)
+    {
+        long currentEpoch = Store.GetStorageEpoch(filePath);
+        Store.RecordSelfMetadataWrite(filePath, newRevision);
+        if (string.IsNullOrEmpty(filePath)) return;
+        var sessions = SnapshotDisplaySessions();
+        if (sessions == null) return;
+        foreach (var session in sessions)
+            session.RecordSelfMetadataWrite(filePath, currentEpoch, newRevision);
+    }
+
+    /// <summary>
+    /// 取图前复核缓存条目的内容修订与当前磁盘一致；不一致时按存储身份推进像素代际并失效全部尺寸档。
+    /// 无缓存修订记录或文件不可读时不因合成/缺失文件抛出。
+    /// </summary>
+    /// <param name="file">文件引用。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <returns>缓存与当前内容修订兼容（或无缓存修订记录）时为 true；刚失效陈旧缓存时为 false。</returns>
+    public static async Task<bool> ValidateCacheRevisionAsync(IFileRef file, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var filePath = file.StorageId.Value;
+        if (!Store.HasRecordedContentRevision(filePath)) return true;
+
+        StorageItemBasicProperties props;
+        try
+        {
+            props = await file.GetBasicPropertiesAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return true;
+        }
+
+        if (!props.Exists)
+        {
+            if (!Store.HasRecordedContentRevision(filePath)) return true;
+            InvalidateStorage(filePath);
+            return false;
+        }
+
+        var tolerance = file.Profile.RevisionTimeTolerance;
+        bool stale = false;
+        foreach (var sizeClass in Enum.GetValues<ImageSizeClass>())
+        {
+            if (Store.TryPeek(filePath, sizeClass, out var item)
+                && !BitmapCacheStore.IsRevisionCompatible(item, props.Revision, tolerance))
+            {
+                stale = true;
+                break;
+            }
+        }
+        if (!stale) return true;
+        InvalidateStorage(filePath);
+        return false;
+    }
+
+    /// <summary>取缓存条目上记录的修订（PhotoLoadSession 展示修订快照用）。</summary>
+    internal static StorageRevision? GetCachedContentRevision(string filePath, DecodedImage image)
+        => Store.GetCachedContentRevision(filePath, image);
+
     /// <summary>
     /// 最大缓存图片数量（自动口径下不生效，见 <see cref="EffectiveCacheCount"/>）
     /// </summary>
@@ -152,11 +323,13 @@ public static class BitmapLoader
     /// <param name="hint">本次代理请求的尺寸档提示（适应区框或长边上限）。</param>
     /// <param name="requiredEncoding">本次请求的编码；null 表示按当下压力协商的代理编码。</param>
     /// <returns>任一档已有长边足够且保真度不低于需求的产物时为 true。</returns>
-    public static bool HasReusableProxy(string filePath, DecodeSizeHint hint, PixelEncoding? requiredEncoding = null)
+    public static bool HasReusableProxy(
+        string filePath, DecodeSizeHint hint, PixelEncoding? requiredEncoding = null,
+        StorageRevision? currentRevision = null, TimeSpan tolerance = default)
     {
         if (hint.ToDecodeTarget().IsFull) return false;
         var encoding = requiredEncoding ?? DefaultProxyReuseEncoding;
-        return Store.HasReusableProxy(filePath, hint, encoding);
+        return Store.HasReusableProxy(filePath, hint, encoding, currentRevision, tolerance);
     }
 
     /// <summary>无副作用代理复用查询的默认编码：未注入策略时退回 Full 口径的 BGRA32。</summary>
@@ -166,8 +339,9 @@ public static class BitmapLoader
     /// <summary>
     /// 仅查缓存(不触发解码);命中更新 LRU 访问时间。
     /// </summary>
-    public static DecodedImage? TryGetCached(string filePath, ImageSizeClass sizeClass)
-        => Store.TryGetCached(filePath, sizeClass);
+    public static DecodedImage? TryGetCached(
+        string filePath, ImageSizeClass sizeClass, StorageRevision? currentRevision = null, TimeSpan tolerance = default)
+        => Store.TryGetCached(filePath, sizeClass, currentRevision, tolerance);
 
     /// <summary>
     /// 只查缓存的同步取图：按 <see cref="GetBitmapAsync(IFileRef, DecodeSizeHint, DecodePriority, CancellationToken)"/>
@@ -180,9 +354,13 @@ public static class BitmapLoader
     public static DecodedImage? TryAcquireCached(IFileRef file, DecodeSizeHint hint)
     {
         var filePath = file.StorageId.Value;
+        // 目录枚举快照零 I/O；仅携带快照时用其修订复核缓存条目，未携带时不触发磁盘查询。
+        var enumerated = file.TryGetEnumeratedBasicProperties();
+        StorageRevision? currentRevision = enumerated is { Exists: true } ? enumerated.Revision : null;
+        var tolerance = file.Profile.RevisionTimeTolerance;
         var image = hint.Class == ImageSizeClass.Proxy && !hint.ToDecodeTarget().IsFull
-            ? Store.TryAcquireProxy(filePath, hint, Decode.EncodingFor(ImageSizeClass.Proxy))
-            : Store.TryAcquireFullFor(filePath, Decode.FullRequestEncoding);
+            ? Store.TryAcquireProxy(filePath, hint, Decode.EncodingFor(ImageSizeClass.Proxy), currentRevision, tolerance)
+            : Store.TryAcquireFullFor(filePath, Decode.FullRequestEncoding, currentRevision, tolerance);
         if (image != null) PerfTrace.RecordDecode(file.Name, true, 0, 0, image.Width, image.Height);
         return image;
     }
@@ -193,9 +371,9 @@ public static class BitmapLoader
     /// <summary>
     /// 写入缩略图分区(统一 LRU 的 Thumb 档);超出分区上限时按淘汰序列修剪非保护项。
     /// </summary>
-    public static void StoreThumbnail(string filePath, DecodedImage image)
+    public static void StoreThumbnail(string filePath, DecodedImage image, long? expectedEpoch = null)
     {
-        Store.StoreThumbnail(filePath, image);
+        Store.StoreThumbnail(filePath, image, expectedEpoch);
         Eviction.EvictThumbsToFit();
     }
 
@@ -379,13 +557,9 @@ public static class BitmapLoader
     public static void ClearCache() => Store.ClearAll();
 
     /// <summary>
-    /// 移除特定文件的全部尺寸档缓存
+    /// 移除特定文件的全部尺寸档缓存，并推进像素代际、取消同身份在途解码（旧代际不得回填）。
     /// </summary>
-    public static void RemoveFromCache(string filePath)
-    {
-        foreach (var cls in Enum.GetValues<ImageSizeClass>())
-            RemoveCached(filePath, cls);
-    }
+    public static void RemoveFromCache(string filePath) => InvalidateStorage(filePath);
 
     /// <summary>
     /// 预加载图片（不会阻塞UI;P2 优先级准入,被拒即跳过）。只填缓存不使用图像,取到即归还租约。

@@ -351,6 +351,7 @@ public partial class App : Application
     {
         _closed = true;
         ApplicationActivityGate.SetActive(false);
+        DiskWriteTracker.StopAcceptingNew();
         try
         {
             if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())

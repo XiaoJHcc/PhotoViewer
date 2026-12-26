@@ -79,7 +79,7 @@ flowchart TD
 - **意图**：区分进程级基础设施与工作区级实例的生命周期，防止交叉污染或越权终止共享设施。
 - **规则**：
   - **进程级**：`MemoryGovernor`、`ImageBufferPool`、`BitmapLoader` 统一缓存、`DecodeScheduler`、三库门面与连接池、`SettingsRepository`、推理会话、进程级特征与分析缓存、日志端。
-  - **工作区级**：`OpenRequestChannel`、`OpenCoordinator`、`FolderLoadSession`、`PhotoLoadSession`、`SessionMetadataCache`、全部 ViewModel 实例。
+  - **工作区级**：`OpenCoordinator`、`FolderLoadSession`、`PhotoLoadSession`、`SessionMetadataCache`、全部 ViewModel 实例。`OpenRequestChannel` 由桌面主窗或移动端进程桥接持有；Android 同进程销毁重进时通道保持开放，工作区只拥有本轮单消费者并在退出时取消并等待卸任。
   - 架构以**单活动主窗口 / 单主列表**为前提，不支持同一进程内并发多个独立主浏览实例。
   - 进程级设施具备明确的初始化校验与退出回收入口，回收只由宿主关闭序列执行（`APP-06`）。
 - **禁止与故障**：
@@ -120,7 +120,7 @@ flowchart TD
 - **规则**：
   - 面向界面的错误经 `UserFacingException` 与受控文案映射（`StatusMessages` / `StringCatalog`）传递至展示层（前端提示见 [state.md](../spec/state.md)）。
   - 存储错误统一为 `StorageException` + `StorageError`，由调用方决定重试、降级或中止；内存准入拒绝统一为 `MemoryAdmissionException`（`MEM-03`）。
-  - 共享层诊断统一经 `Core.Diagnostics` 日志抽象输出：采用 `Microsoft.Extensions.Logging.Abstractions` 的 `ILogger` 契约，按类别与级别记录，输出端由 B4 注入；结构化事件流（如内存事件，`MEM-06`）写入产品私有日志目录（`ARCH-08`），单文件 2–5 MB、滚动保留 2–3 份，写入失败不得阻断业务流程。
+  - 共享层诊断统一经 `Core.Diagnostics` 日志抽象输出：采用 `Microsoft.Extensions.Logging.Abstractions` 的 `ILogger` 契约，按类别与级别记录，输出端由 B4 注入；正式运行默认最低级别为 `Information` 并启用共享派发边界脱敏（仅 Debug、验收/压测或显式诊断模式启用 `Debug` 与完整明细）。默认脱敏在文件与平台双输出端之前统一生效：按结构化参数与异常链收敛，不直接输出用户照片完整路径、可识别客户文件名及原始异常/内层异常消息，保留级别、类别、阶段、错误类型/错误码、耗时、修订比较结果与安全诊断数值。结构化事件流（如内存事件，`MEM-06`）写入产品私有日志目录（`ARCH-08`），单文件 2–5 MB、滚动保留 2–3 份；文件输出端在热路径避免逐行同步 `Flush` 阻塞（仅 `Warning` 及以上、显式刷盘、滚动或释放时落盘），写入失败不得阻断业务流程。
 - **禁止与故障**：
   - 禁止经进程级可变「最后错误」静态字段跨请求或跨线程传递失败原因。
   - 共享层与平台适配层禁止直接 `Console.Write*`；禁止把开发者诊断文本直接当作用户提示。

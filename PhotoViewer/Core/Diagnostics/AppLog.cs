@@ -95,21 +95,50 @@ public static class AppLog
     }
 
     /// <summary>
+    /// 默认最低输出级别：正式 Release 为 <see cref="LogLevel.Information"/>，
+    /// Debug、端内验收与压测构型显式开放 <see cref="LogLevel.Debug"/> 明细。
+    /// </summary>
+    public static LogLevel DefaultMinimumLevel =>
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE || PHOTOVIEWER_BENCHMARK
+        LogLevel.Debug;
+#else
+        LogLevel.Information;
+#endif
+
+    /// <summary>
+    /// 默认是否在共享派发边界脱敏用户细节（ARCH-07）：正式 Release 为 <c>true</c>，
+    /// Debug、端内验收与压测构型为 <c>false</c>（保留完整路径、文件名与原始异常明细）。
+    /// </summary>
+    public static bool DefaultRedactUserDetails =>
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE || PHOTOVIEWER_BENCHMARK
+        false;
+#else
+        true;
+#endif
+
+    /// <summary>
     /// 装配平台诊断：私有滚动日志文件 + 平台原生日志桥，并立即绑定门面（APP-05 日志输出端）。
     /// </summary>
     /// <param name="logsDirectory">数据根 <c>logs/</c> 目录。</param>
     /// <param name="platformSink">平台原生日志输出端。</param>
-    /// <param name="minimumLevel">最低输出级别；默认 Debug，让常驻切图/开目录等诊断真实落盘。</param>
+    /// <param name="minimumLevel">最低输出级别；省略时取 <see cref="DefaultMinimumLevel"/> 或诊断模式的 <see cref="LogLevel.Debug"/>。</param>
+    /// <param name="diagnosticMode">
+    /// 诊断模式开关：为 true 时启用 <see cref="LogLevel.Debug"/> 且关闭脱敏；为 false 时强制启用脱敏；
+    /// 省略时按构建构型取 <see cref="DefaultRedactUserDetails"/>。
+    /// </param>
     /// <returns>已建立的工厂；宿主退出时释放。</returns>
     public static AppLogFactory InitializePlatform(
         string logsDirectory,
         ILoggerProvider platformSink,
-        LogLevel minimumLevel = LogLevel.Debug)
+        LogLevel? minimumLevel = null,
+        bool? diagnosticMode = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(logsDirectory);
         ArgumentNullException.ThrowIfNull(platformSink);
 
-        var factory = new AppLogFactory(minimumLevel);
+        bool redactUserDetails = diagnosticMode.HasValue ? !diagnosticMode.Value : DefaultRedactUserDetails;
+        LogLevel effectiveLevel = minimumLevel ?? (diagnosticMode == true ? LogLevel.Debug : DefaultMinimumLevel);
+        var factory = new AppLogFactory(effectiveLevel, redactUserDetails);
         factory.AddProvider(new AppLogFileProvider(logsDirectory));
         factory.AddProvider(platformSink);
         Initialize(factory);

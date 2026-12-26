@@ -49,7 +49,10 @@ public static class FingerprintGrouping
                     orphans.Add(new FingerprintGroup
                     {
                         Fingerprint = "",
-                        Input = new PhotoFingerprintInput { FilenameNoExt = file.Name },
+                        Input = new PhotoFingerprintInput
+                        {
+                            FilenameNoExt = PhotoIdentityProbe.StemFromFileName(file.Name) ?? "",
+                        },
                         Files = new[] { file },
                     });
                     continue;
@@ -74,7 +77,10 @@ public static class FingerprintGrouping
                 orphans.Add(new FingerprintGroup
                 {
                     Fingerprint = "",
-                    Input = new PhotoFingerprintInput { FilenameNoExt = file.Name },
+                    Input = new PhotoFingerprintInput
+                    {
+                        FilenameNoExt = PhotoIdentityProbe.StemFromFileName(file.Name) ?? "",
+                    },
                     Files = new[] { file },
                 });
             }

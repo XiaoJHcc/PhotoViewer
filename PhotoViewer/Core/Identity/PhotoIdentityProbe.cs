@@ -6,11 +6,15 @@ namespace PhotoViewer.Core.Identity;
 /// </summary>
 /// <remarks>
 /// 构造时统一规范化：拍摄墙钟截到秒并置为 <see cref="DateTimeKind.Unspecified"/>，
-/// 亚秒固定 3 位毫秒，厂商/机型 trim + upper，主文件名小写，唯一标识小写。
-/// 拍摄墙钟缺失时 <see cref="LegacyFingerprint"/> 为 null；存在时按 v1 SHA1 口径计算。
+/// 亚秒固定 3 位毫秒，厂商/机型 trim + upper，已提取的主文件名 trim + lower，唯一标识小写。
+/// 拍摄墙钟缺失时 <see cref="LegacyFingerprint"/> 为 null；存在时按 SHA1 口径计算。
 /// </remarks>
 public sealed record PhotoIdentityProbe
 {
+    /// <summary>原始文件名只剥离一次路径与最后一级扩展名并统一小写；空值返回 null。</summary>
+    public static string? StemFromFileName(string? fileName)
+        => PhotoIdentityText.ExtractStemFromFileName(fileName);
+
     public PhotoIdentityProbe(
         string? ptpUmid = null,
         string? imageUniqueId = null,
@@ -72,7 +76,7 @@ public sealed record PhotoIdentityProbe
     /// <summary>EXIF SubSecTimeOriginal 规范化为 3 位毫秒。</summary>
     public string? CaptureSubSec { get; init; }
 
-    /// <summary>原始主文件名（去扩展名、小写）。</summary>
+    /// <summary>原始主文件名（原始文件名只去一次路径与最后一级扩展名后小写，多点后缀保留）。</summary>
     public string? OriginalStem { get; init; }
 
     /// <summary>厂商（trim + upper）。</summary>
@@ -96,7 +100,7 @@ public sealed record PhotoIdentityProbe
     /// <summary>ISO 感光度。</summary>
     public int? Iso { get; init; }
 
-    /// <summary>v1 SHA1 指纹；只有存在拍摄墙钟时才计算。</summary>
+    /// <summary>兼容检索用 SHA1 指纹；只有存在拍摄墙钟时才计算。</summary>
     public string? LegacyFingerprint { get; init; }
 
     /// <summary>具备 L1 强唯一键：UMID，或 serial + ImageUniqueID，或 serial + 快门计数。</summary>

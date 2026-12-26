@@ -17,10 +17,10 @@ public enum RatingWriteOutcome
     /// <summary>等待期间被同组更新的请求取代，未做任何物理修改。</summary>
     Superseded,
 
-    /// <summary>写入中途失败，已按逆序补偿，且补偿全部成功（磁盘回到写入前状态）。</summary>
+    /// <summary>写入中途失败，已按逆序补偿，全部已写来源均证实恢复到写入前状态且期间来源集合未外部变化。</summary>
     RolledBack,
 
-    /// <summary>写入失败且至少一个来源的补偿未成功；组内可能不一致，需按逐来源状态重新展示。</summary>
+    /// <summary>写入失败且存在未证实恢复、来源集合期间外部变化或安全模式关闭下已写来源保留；组内可能不一致，需按逐来源状态重新展示。</summary>
     Partial,
 
     /// <summary>首次物理修改前被取消，未做任何物理修改。</summary>
@@ -68,6 +68,12 @@ public sealed record RatingWriteResult(
 {
     internal IReadOnlyDictionary<StorageItemId, IReadOnlyList<RatingSourceState>>? VerifiedSources { get; init; }
 
+    internal IReadOnlyDictionary<StorageItemId, StorageRevision?>? ConfirmedRevisions { get; init; }
+
+    internal bool ExternalRevisionMismatch { get; init; }
+
+    internal IReadOnlyList<StorageItemId>? ExternallyChangedFiles { get; init; }
+
     public bool IsApplied => Outcome is RatingWriteOutcome.Applied or RatingWriteOutcome.NoChange;
 
     public bool AnyFileModified => Files.SelectMany(file => file.Sources).Any(source => source.Written);
@@ -98,8 +104,9 @@ public sealed record RatingWriteFailure(
 /// </summary>
 /// <remarks>
 /// <para>写入目标是组内全部<strong>实际来源</strong>：每个文件的内嵌 XMP，加上已存在的
-/// <c>&lt;stem&gt;.xmp</c>（同名共享 sidecar 只出现一次）。sidecar 不存在时不会创建。
-/// 写入时逐个文件直接核查当前磁盘，不使用列表读取用的 sidecar 索引。</para>
+/// 同名 sidecar（扩展名忽略大小写，保留真实拼写；同名共享 sidecar 只出现一次）。sidecar 不存在时不会创建。
+/// 写入时逐个文件直接核查当前磁盘，不使用列表读取用的 sidecar 索引；同一照片出现多个无法唯一归属的
+/// sidecar 候选时整组拒写并报告歧义，绝不猜测挑选或漏写。</para>
 /// <para>两个阶段：先对全部来源做只读预检（<see cref="IXmpRatingStore.PrepareAsync"/>，包含写权限探测），
 /// 任一来源无法安全改写则在首次修改前整组失败；预检全部通过后才按“代表文件优先”的顺序提交。
 /// 任一提交失败时按逆序补偿已拿到回执的来源。</para>
@@ -116,6 +123,27 @@ public sealed class RatingService
     private readonly object _registryLock = new();
     private readonly Dictionary<string, GroupGate> _gates = new(StringComparer.Ordinal);
     private long _sequence;
+
+    /// <summary>契约自检同步点：进入不可取消写盘区间后、首个来源提交前触发；生产为 null。</summary>
+    internal Func<Task>? BeforeFirstCommitForTest { get; set; }
+
+    /// <summary>契约自检同步点：两个来源提交之间触发；生产为 null。</summary>
+    internal Func<Task>? BetweenSourceCommitsForTest { get; set; }
+
+    /// <summary>契约自检同步点：写后双验证期间触发；生产为 null。</summary>
+    internal Func<Task>? DuringVerifyForTest { get; set; }
+
+    /// <summary>契约自检同步点：逆序补偿每个已写来源之前触发；生产为 null。</summary>
+    internal Func<Task>? DuringRestoreForTest { get; set; }
+
+    /// <summary>契约自检同步点：最终磁盘真值重读期间触发；生产为 null。</summary>
+    internal Func<Task>? DuringReadTruthForTest { get; set; }
+
+    /// <summary>契约自检同步点：来源预检 PrepareAsync 之前触发；生产为 null。</summary>
+    internal Func<IFileRef, int, Task>? BeforePrepareSourceForTest { get; set; }
+
+    /// <summary>契约自检同步点：提交完成、写后验证之前触发；生产为 null。</summary>
+    internal Func<IFileRef, int, Task>? AfterCommitBeforeVerifyForTest { get; set; }
 
     public RatingService()
         : this(XmpRatingStoreFactory.Create, XmpRatingStoreFactory.CreateSidecar)
@@ -138,11 +166,20 @@ public sealed class RatingService
         _sidecarStoreFactory = sidecarStoreFactory;
     }
 
-    public async Task<RatingWriteResult> SetRatingAsync(
+    public Task<RatingWriteResult> SetRatingAsync(
         PhotoGroup group,
         int rating,
         bool safeMode,
         RatingSidecarIndex? sidecarIndex = null,
+        CancellationToken cancellationToken = default)
+        => SetRatingAsync(group, rating, safeMode, sidecarIndex, expectedFileRevisions: null, cancellationToken: cancellationToken);
+
+    internal async Task<RatingWriteResult> SetRatingAsync(
+        PhotoGroup group,
+        int rating,
+        bool safeMode,
+        RatingSidecarIndex? sidecarIndex,
+        IReadOnlyDictionary<StorageItemId, IReadOnlyList<StorageRevision>>? expectedFileRevisions,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(group);
@@ -175,7 +212,8 @@ public sealed class RatingService
 
             // sidecar 索引只服务列表读取；写入必须逐个文件核查当前磁盘，避免混合/陈旧索引漏写。
             _ = sidecarIndex;
-            return await Task.Run(() => ApplyAsync(group, rating, safeMode, gate, sequence, cancellationToken))
+            return await Task.Run(() => ApplyAsync(
+                    group, rating, safeMode, gate, sequence, expectedFileRevisions, cancellationToken))
                 .ConfigureAwait(false);
         }
         finally
@@ -191,8 +229,16 @@ public sealed class RatingService
         bool safeMode,
         GroupGate gate,
         long sequence,
+        IReadOnlyDictionary<StorageItemId, IReadOnlyList<StorageRevision>>? expectedFileRevisions,
         CancellationToken cancellationToken)
     {
+        var externalRevisionMismatch = false;
+        var externallyChangedFiles = new List<StorageItemId>();
+        void MarkExternallyChanged(StorageItemId id)
+        {
+            if (!externallyChangedFiles.Contains(id)) externallyChangedFiles.Add(id);
+        }
+
         List<RatingWriteSource> sources;
         try
         {
@@ -222,6 +268,30 @@ public sealed class RatingService
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                IReadOnlyList<StorageRevision>? expectedRevisions = null;
+                if (source.Kind == XmpRatingSource.Embedded &&
+                    expectedFileRevisions != null &&
+                    expectedFileRevisions.TryGetValue(source.Target.StorageId, out var candidate) &&
+                    candidate.Count > 0)
+                {
+                    expectedRevisions = candidate;
+                }
+
+                if (expectedRevisions != null)
+                {
+                    var properties = await source.Target
+                        .GetBasicPropertiesAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!properties.Exists ||
+                        properties.Revision is not { } preRevision ||
+                        !MatchesAllRevisions(expectedRevisions, preRevision, source.Target.Profile.RevisionTimeTolerance))
+                    {
+                        externalRevisionMismatch = true;
+                        MarkExternallyChanged(source.Target.StorageId);
+                        throw StorageException.ChangedExternally(source.Target.Name);
+                    }
+                }
+
                 if (source.Kind == XmpRatingSource.Embedded)
                 {
                     // 不依赖内存里的读取结果：写入前重新枚举内嵌 XMP 目录，
@@ -251,9 +321,22 @@ public sealed class RatingService
                     }
                 }
 
+                if (BeforePrepareSourceForTest is { } beforePrepare)
+                    await beforePrepare(source.Target, rating).ConfigureAwait(false);
+
                 var preparation = await source.Store
                     .PrepareAsync(rating, safeMode, cancellationToken)
                     .ConfigureAwait(false);
+
+                if (expectedRevisions != null &&
+                    (preparation.Revision is not { } preparationRevision ||
+                     !MatchesAllRevisions(expectedRevisions, preparationRevision, source.Target.Profile.RevisionTimeTolerance)))
+                {
+                    externalRevisionMismatch = true;
+                    MarkExternallyChanged(source.Target.StorageId);
+                    throw StorageException.ChangedExternally(source.Target.Name);
+                }
+
                 preparations.Add((source, preparation));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -281,7 +364,11 @@ public sealed class RatingService
                         string.Join(Strings.Pattern.ListSeparator, precheckErrors)),
                     Strings.Advice.NoFilesModified))
             {
-                UnsupportedOnlyFailure = unsupportedOnlyFailure,
+                UnsupportedOnlyFailure = !externalRevisionMismatch && unsupportedOnlyFailure,
+                ExternalRevisionMismatch = externalRevisionMismatch,
+                ExternallyChangedFiles = externallyChangedFiles.Count > 0
+                    ? (IReadOnlyList<StorageItemId>)externallyChangedFiles
+                    : null,
             };
         }
 
@@ -293,24 +380,45 @@ public sealed class RatingService
                 WithNoFilesModified(Strings.Reason.RatingSuperseded));
         }
 
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return new RatingWriteResult(
+                group.Id, rating, RatingWriteOutcome.Canceled,
+                PlannedOutcomes(group, preparations), WithNoFilesModified(Strings.Reason.RatingCanceledBeforeWrite));
+        }
+
+        // 物理写盘、写后双验证、逆序补偿与最终真值重读统一处于一个不可取消写盘区间：
+        // 首个提交前入闸登记，直到最终真值重读结束才退出；关闭闸已停受理时零修改拒绝新写入。
+        using var writeScope = DiskWriteTracker.TryBegin();
+        if (writeScope is null)
+        {
+            return new RatingWriteResult(
+                group.Id, rating, RatingWriteOutcome.Canceled,
+                PlannedOutcomes(group, preparations), WithNoFilesModified(Strings.Reason.RatingCanceledBeforeWrite));
+        }
+
         var receipts = new List<(RatingWriteSource Source, XmpRatingWriteReceipt Receipt)>();
         RatingWriteSource? failedSource = null;
         string? failedSourceError = null;
         string? failureReason = null;
-        var started = false;
+        var firstCommitHookFired = false;
 
         foreach (var (source, preparation) in preparations)
         {
             if (preparation.NoChange) continue;
             try
             {
-                if (!started)
+                if (!firstCommitHookFired)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    started = true;
+                    firstCommitHookFired = true;
+                    if (BeforeFirstCommitForTest is { } beforeFirstCommit)
+                        await beforeFirstCommit().ConfigureAwait(false);
+                }
+                else if (BetweenSourceCommitsForTest is { } betweenCommits)
+                {
+                    await betweenCommits().ConfigureAwait(false);
                 }
 
-                using var writeScope = DiskWriteTracker.Begin();
                 var receipt = await source.Store.CommitAsync(preparation, CancellationToken.None)
                     .ConfigureAwait(false);
                 receipts.Add((source, receipt));
@@ -323,17 +431,16 @@ public sealed class RatingService
                     break;
                 }
             }
-            catch (OperationCanceledException) when (!started)
-            {
-                return new RatingWriteResult(
-                    group.Id, rating, RatingWriteOutcome.Canceled,
-                    PlannedOutcomes(group, preparations), WithNoFilesModified(Strings.Reason.RatingCanceledBeforeWrite));
-            }
             catch (Exception exception)
             {
                 failedSource = source;
                 failedSourceError = Strings.Reason.RatingWriteFailed;
                 failureReason = Describe(exception);
+                if (exception is StorageException { Error: StorageError.ChangedExternally })
+                {
+                    externalRevisionMismatch = true;
+                    MarkExternallyChanged(source.Target.StorageId);
+                }
                 break;
             }
         }
@@ -343,12 +450,23 @@ public sealed class RatingService
         RatingVerification? verification = null;
         if (failureReason is null)
         {
-            verification = await VerifyAsync(group, rating, preparations).ConfigureAwait(false);
+            if (AfterCommitBeforeVerifyForTest is { } afterCommitBeforeVerify)
+                await afterCommitBeforeVerify(group.Representative.File, rating).ConfigureAwait(false);
+
+            verification = await VerifyAsync(group, rating, preparations, receipts).ConfigureAwait(false);
             if (verification.Problems.Count > 0)
             {
                 failureReason = string.Join(Strings.Pattern.ListSeparator, verification.Problems);
                 failedSource = verification.FailedSource;
                 failedSourceError = Strings.Reason.RatingVerifyMismatch;
+                if (verification.ExternalRevisionMismatch)
+                {
+                    externalRevisionMismatch = true;
+                    if (verification.ExternallyChangedFiles is { } verifyChanged)
+                    {
+                        foreach (var id in verifyChanged) MarkExternallyChanged(id);
+                    }
+                }
             }
         }
 
@@ -356,12 +474,29 @@ public sealed class RatingService
         {
             var outcomes = BuildOutcomes(group, preparations, receipts, compensationErrors: [], failedSource: null, failedSourceError: null);
             var allNoChange = preparations.All(item => item.Preparation.NoChange);
+            var confirmedRevisions = new Dictionary<StorageItemId, StorageRevision?>();
+            foreach (var (source, preparation) in preparations)
+            {
+                if (source.Kind != XmpRatingSource.Embedded) continue;
+                var receipt = FindReceipt(receipts, source);
+                StorageRevision? revision = preparation.NoChange
+                    ? preparation.Revision
+                    : receipt?.Revision;
+                confirmedRevisions[source.Target.StorageId] = revision;
+            }
+
             return new RatingWriteResult(
                 group.Id,
                 rating,
                 allNoChange ? RatingWriteOutcome.NoChange : RatingWriteOutcome.Applied,
-                outcomes) { VerifiedSources = verification!.VerifiedSources };
+                outcomes)
+            {
+                VerifiedSources = verification!.VerifiedSources,
+                ConfirmedRevisions = confirmedRevisions,
+            };
         }
+
+        var sourceSetChanged = verification is { SourceSetChanged: true };
 
         // 安全模式：逆序补偿已拿到回执的来源；关闭时保留已写来源的磁盘真值，不假装整组一致。
         var compensationErrors = new Dictionary<RatingWriteSource, string>();
@@ -371,6 +506,8 @@ public sealed class RatingService
             {
                 try
                 {
+                    if (DuringRestoreForTest is { } duringRestore)
+                        await duringRestore().ConfigureAwait(false);
                     await receipts[index].Source.Store
                         .RestoreAsync(receipts[index].Receipt, CancellationToken.None)
                         .ConfigureAwait(false);
@@ -382,18 +519,26 @@ public sealed class RatingService
             }
         }
 
-        var compensationFailed = safeMode ? compensationErrors.Count > 0 : receipts.Count > 0;
-        var finalOutcomes = await ReadTruthAsync(
+        var (finalOutcomes, restorationUnverified) = await ReadTruthAsync(
                 group, preparations, receipts, compensationErrors, failedSource, failedSourceError, verifyRestoration: safeMode)
             .ConfigureAwait(false);
-        var suffix = FailureSuffix(receipts.Count, safeMode, compensationFailed);
+        var isPartial = sourceSetChanged ||
+            (receipts.Count > 0 && (!safeMode || compensationErrors.Count > 0 || restorationUnverified));
+        var suffix = FailureSuffix(
+            receipts.Count, safeMode, compensationErrors.Count > 0, sourceSetChanged, restorationUnverified);
 
         return new RatingWriteResult(
             group.Id,
             rating,
-            compensationFailed ? RatingWriteOutcome.Partial : RatingWriteOutcome.RolledBack,
+            isPartial ? RatingWriteOutcome.Partial : RatingWriteOutcome.RolledBack,
             finalOutcomes,
-            Combine(failureReason, suffix));
+            Combine(failureReason, suffix))
+        {
+            ExternalRevisionMismatch = externalRevisionMismatch,
+            ExternallyChangedFiles = externallyChangedFiles.Count > 0
+                ? (IReadOnlyList<StorageItemId>)externallyChangedFiles
+                : null,
+        };
     }
 
     /// <summary>
@@ -403,10 +548,19 @@ public sealed class RatingService
     private async Task<RatingVerification> VerifyAsync(
         PhotoGroup group,
         int rating,
-        List<(RatingWriteSource Source, XmpRatingPreparation Preparation)> preparations)
+        List<(RatingWriteSource Source, XmpRatingPreparation Preparation)> preparations,
+        List<(RatingWriteSource Source, XmpRatingWriteReceipt Receipt)> receipts)
     {
+        if (DuringVerifyForTest is { } duringVerify)
+            await duringVerify().ConfigureAwait(false);
+
         var problems = new List<string>();
         RatingWriteSource? failed = null;
+        var externallyChanged = new List<StorageItemId>();
+        void MarkExternallyChanged(StorageItemId id)
+        {
+            if (!externallyChanged.Contains(id)) externallyChanged.Add(id);
+        }
 
         List<RatingWriteSource> current;
         Dictionary<StorageItemId, List<RatingWriteSource>> owners;
@@ -417,7 +571,7 @@ public sealed class RatingService
         catch (Exception exception)
         {
             return new RatingVerification(
-                [Strings.Reason.RatingEnumerateAfterWriteFailed(Describe(exception))], null);
+                [Strings.Reason.RatingEnumerateAfterWriteFailed(Describe(exception))], null, SourceSetChanged: true);
         }
 
         var plannedByKey = new Dictionary<string, RatingWriteSource>(StringComparer.Ordinal);
@@ -425,9 +579,11 @@ public sealed class RatingService
         var currentByKey = new Dictionary<string, RatingWriteSource>(StringComparer.Ordinal);
         foreach (var source in current) currentByKey[SourceKey(source)] = source;
 
+        var sourceSetChanged = false;
         foreach (var (source, _) in preparations)
         {
             if (currentByKey.ContainsKey(SourceKey(source))) continue;
+            sourceSetChanged = true;
             problems.Add(Strings.Reason.RatingSourceVanished(source.DisplayName));
             failed ??= source;
         }
@@ -435,6 +591,7 @@ public sealed class RatingService
         foreach (var source in current)
         {
             if (plannedByKey.ContainsKey(SourceKey(source))) continue;
+            sourceSetChanged = true;
             problems.Add(Strings.Reason.RatingSourceAdded(source.DisplayName));
             failed ??= source;
         }
@@ -447,6 +604,7 @@ public sealed class RatingService
 
             // 同值来源本次没有写盘，所以任何 revision 变化都只能是外部修改：
             // 不能把“预检时同值”直接当成最终成功。
+            var receipt = FindReceipt(receipts, source);
             if (preparation.NoChange)
             {
                 try
@@ -459,6 +617,33 @@ public sealed class RatingService
                             source.Target.Profile.RevisionTimeTolerance))
                     {
                         problems.Add(Strings.Reason.RatingSourceChanged(source.DisplayName));
+                        MarkExternallyChanged(source.Target.StorageId);
+                        failed ??= source;
+                        continue;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    problems.Add(Strings.Reason.RatingSourceVerifyFailed(
+                            source.DisplayName, WithoutSourcePrefix(source, Describe(exception))));
+                    failed ??= source;
+                    continue;
+                }
+            }
+            else if (receipt is { NoChange: false, Revision: { } writtenRevision })
+            {
+                // 已物理写入的来源：提交后若又被外部修改，不得把本次写入当作成功基线。
+                try
+                {
+                    var properties = await source.Target
+                        .GetBasicPropertiesAsync(CancellationToken.None)
+                        .ConfigureAwait(false);
+                    if (!properties.Exists || StorageRevisionTolerance.IsChanged(
+                            writtenRevision, properties.Revision,
+                            source.Target.Profile.RevisionTimeTolerance))
+                    {
+                        problems.Add(Strings.Reason.RatingSourceChanged(source.DisplayName));
+                        MarkExternallyChanged(source.Target.StorageId);
                         failed ??= source;
                         continue;
                     }
@@ -501,7 +686,38 @@ public sealed class RatingService
         var verifiedSources = problems.Count == 0 ? owners.ToDictionary(
             item => item.Key,
             item => (IReadOnlyList<RatingSourceState>)item.Value.Select(source => confirmed[SourceKey(source)]).ToArray()) : null;
-        return new RatingVerification(problems, failed, verifiedSources);
+        return new RatingVerification(
+            problems,
+            failed,
+            verifiedSources,
+            sourceSetChanged,
+            externallyChanged.Count > 0,
+            externallyChanged.Count > 0 ? externallyChanged : null);
+    }
+
+    private static XmpRatingWriteReceipt? FindReceipt(
+        List<(RatingWriteSource Source, XmpRatingWriteReceipt Receipt)> receipts,
+        RatingWriteSource source)
+    {
+        foreach (var item in receipts)
+        {
+            if (ReferenceEquals(item.Source, source)) return item.Receipt;
+        }
+
+        return null;
+    }
+
+    private static bool MatchesAllRevisions(
+        IReadOnlyList<StorageRevision> expected,
+        StorageRevision actual,
+        TimeSpan tolerance)
+    {
+        foreach (var revision in expected)
+        {
+            if (!revision.Matches(actual, tolerance)) return false;
+        }
+
+        return true;
     }
 
     private static string SourceKey(RatingWriteSource source) =>
@@ -521,7 +737,7 @@ public sealed class RatingService
         var sources = new List<RatingWriteSource>(group.Files.Count + 1);
         var owners = new Dictionary<StorageItemId, List<RatingWriteSource>>();
         var sidecars = new Dictionary<StorageItemId, RatingWriteSource>();
-        var lookups = new Dictionary<(StorageItemId Parent, string Name), IFileRef?>();
+        var catalog = new SidecarFolderCatalog();
         var ordered = OrderFiles(group);
 
         foreach (var image in ordered)
@@ -535,15 +751,22 @@ public sealed class RatingService
 
         foreach (var image in ordered)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var parent = await image.File.GetParentAsync(cancellationToken).ConfigureAwait(false);
             if (parent is null) continue;
-            var key = (parent.StorageId, XmpRatingReader.SidecarName(image.File.Name));
-            if (!lookups.TryGetValue(key, out var sidecar))
+            var candidates = await catalog
+                .FindSidecarsForWriteAsync(parent, image.File.Name, cancellationToken)
+                .ConfigureAwait(false);
+            if (candidates.Count > 1)
             {
-                sidecar = await parent.FindFileAsync(key.Item2, cancellationToken).ConfigureAwait(false);
-                lookups.Add(key, sidecar);
+                // 同一照片出现多个无法唯一归属的 sidecar 候选（大小写扩展名变体或不同文档 ID 的同名项）：
+                // 不猜测挑选、不漏写，整组在首次物理修改前拒写。
+                throw new StorageException(
+                    StorageError.ChangedExternally,
+                    XmpSidecarDiscovery.AmbiguousSidecarReason);
             }
-            if (sidecar is null) continue;
+            if (candidates.Count == 0) continue;
+            var sidecar = candidates[0];
             if (!sidecars.TryGetValue(sidecar.StorageId, out var source))
             {
                 source = new RatingWriteSource(image, sidecar, XmpRatingSource.Sidecar, _sidecarStoreFactory(sidecar));
@@ -586,7 +809,7 @@ public sealed class RatingService
         return GroupOutcomes(group, sourceOutcomes);
     }
 
-    private async Task<List<RatingFileOutcome>> ReadTruthAsync(
+    private async Task<(List<RatingFileOutcome> Outcomes, bool RestorationUnverified)> ReadTruthAsync(
         PhotoGroup group,
         List<(RatingWriteSource Source, XmpRatingPreparation Preparation)> preparations,
         List<(RatingWriteSource Source, XmpRatingWriteReceipt Receipt)> receipts,
@@ -595,28 +818,49 @@ public sealed class RatingService
         string? failedSourceError,
         bool verifyRestoration)
     {
+        if (DuringReadTruthForTest is { } duringReadTruth)
+            await duringReadTruth().ConfigureAwait(false);
+
         var sourceOutcomes = new Dictionary<RatingWriteSource, RatingSourceOutcome>();
+        var restorationUnverified = false;
         foreach (var (source, preparation) in preparations)
         {
             var receipt = receipts.FirstOrDefault(item => ReferenceEquals(item.Source, source));
             var written = receipt.Receipt != null;
             string? error = ReferenceEquals(source, failedSource) ? failedSourceError : null;
             XmpRatingSnapshot? after = null;
+            var readFailed = false;
+            string? rereadError = null;
             try
             {
                 after = await source.Store.ReadAsync(CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception exception)
             {
-                error = Combine(error, Strings.Reason.RatingSourceRereadFailed(
-                    source.DisplayName, WithoutSourcePrefix(source, Describe(exception))));
+                readFailed = true;
+                rereadError = Strings.Reason.RatingSourceRereadFailed(
+                    source.DisplayName, WithoutSourcePrefix(source, Describe(exception)));
+                error = Combine(error, rereadError);
             }
 
             compensationErrors.TryGetValue(source, out var compensationError);
-            if (verifyRestoration && written && compensationError is null && after is { } actual &&
-                !SameSemantics(preparation.Before, actual))
+            if (verifyRestoration && written)
             {
-                compensationError = Strings.Reason.RatingRestoreMismatch(Describe(actual));
+                if (readFailed || after is null)
+                {
+                    // 恢复后无法重读就不能证明已还原到写入前状态。
+                    restorationUnverified = true;
+                    compensationError ??= rereadError ?? Strings.Reason.RatingSourceMissing;
+                }
+                else if (compensationError is null && !SameSemantics(preparation.Before, after.Value))
+                {
+                    compensationError = Strings.Reason.RatingRestoreMismatch(Describe(after));
+                    restorationUnverified = true;
+                }
+                else if (compensationError is not null)
+                {
+                    restorationUnverified = true;
+                }
             }
 
             sourceOutcomes[source] = new RatingSourceOutcome(
@@ -630,7 +874,7 @@ public sealed class RatingService
                 compensationError);
         }
 
-        return GroupOutcomes(group, sourceOutcomes);
+        return (GroupOutcomes(group, sourceOutcomes), restorationUnverified);
     }
 
     private static List<RatingFileOutcome> GroupOutcomes(
@@ -686,13 +930,18 @@ public sealed class RatingService
     /// 失败结果的现状补充。部分写入时提示条会按 Partial 自动附加「部分来源星级可能不一致」，
     /// 这里不再重复；补偿失败时改用更具体的检查提示。
     /// </summary>
-    private static string? FailureSuffix(int receiptCount, bool safeMode, bool compensationFailed)
+    private static string? FailureSuffix(
+        int receiptCount,
+        bool safeMode,
+        bool compensationFailed,
+        bool sourceSetChanged,
+        bool restorationUnverified)
     {
-        if (receiptCount == 0) return Strings.Advice.NoFilesModified;
+        if (receiptCount == 0)
+            return sourceSetChanged ? Strings.Advice.PartialRatingInconsistent : Strings.Advice.NoFilesModified;
         if (!safeMode) return Strings.Advice.PartialRatingInconsistent;
-        return compensationFailed
-            ? Strings.Advice.PartialRatingInconsistentCheck
-            : Strings.Advice.ChangesReverted;
+        if (compensationFailed || restorationUnverified) return Strings.Advice.PartialRatingInconsistentCheck;
+        return sourceSetChanged ? Strings.Advice.PartialRatingInconsistent : Strings.Advice.ChangesReverted;
     }
 
     private static string? Combine(string? first, string? second)
@@ -797,7 +1046,10 @@ public sealed class RatingService
     private sealed record RatingVerification(
         IReadOnlyList<string> Problems,
         RatingWriteSource? FailedSource,
-        IReadOnlyDictionary<StorageItemId, IReadOnlyList<RatingSourceState>>? VerifiedSources = null);
+        IReadOnlyDictionary<StorageItemId, IReadOnlyList<RatingSourceState>>? VerifiedSources = null,
+        bool SourceSetChanged = false,
+        bool ExternalRevisionMismatch = false,
+        IReadOnlyList<StorageItemId>? ExternallyChangedFiles = null);
 
     private sealed class GroupGate
     {

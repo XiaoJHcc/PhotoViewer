@@ -76,7 +76,8 @@ public sealed class AppLogFileProvider : ILoggerProvider
                 .Append(" [").Append(LevelText(logLevel)).Append("] ")
                 .Append(_category).Append(": ").Append(message);
             if (exception != null) builder.AppendLine().Append(exception);
-            _file.Write(builder.ToString());
+            // ARCH-07：热路径信息级写入走缓冲，Warning 及以上立即刷盘保证故障证据不丢。
+            _file.Write(builder.ToString(), logLevel >= LogLevel.Warning);
         }
 
         private static string LevelText(LogLevel level) => level switch
@@ -105,6 +106,9 @@ public sealed class RollingLogFile : IDisposable
     public const int DefaultRetainedFiles = 3;
 
     private const int MaxLineChars = 4096;
+
+    /// <summary>写流用户态缓冲大小：信息级热路径按块落盘，避免逐行同步刷盘。</summary>
+    private const int StreamBufferBytes = 16 * 1024;
 
     private readonly object _gate = new();
     private readonly string _directory;
@@ -182,9 +186,22 @@ public sealed class RollingLogFile : IDisposable
         return paths;
     }
 
-    /// <summary>追加一条记录；超限先滚动，单条记录本身超过上限时截断。任何 IO 失败都只关闭写入器，不抛异常。</summary>
+    /// <summary>
+    /// 追加一条记录并立即落盘；超限先滚动，单条记录本身超过上限时截断。任何 IO 失败都只关闭写入器，不抛异常。
+    /// 结构化事件流等单参调用保持逐条落盘（崩溃取证不丢已接受事件）。
+    /// </summary>
     /// <param name="line">记录文本。</param>
-    public void Write(string line)
+    public void Write(string line) => Write(line, flushImmediately: true);
+
+    /// <summary>
+    /// 追加一条记录；超限先滚动，单条记录本身超过上限时截断。任何 IO 失败都只关闭写入器，不抛异常。
+    /// </summary>
+    /// <param name="line">记录文本。</param>
+    /// <param name="flushImmediately">
+    /// 为 true 时立即把用户态缓冲刷到磁盘（Warning 及以上、轮转、显式刷盘与释放始终会落盘）；
+    /// 为 false 时留在写流缓冲内，由缓冲写满、轮转、<see cref="Flush"/> 或 <see cref="Dispose"/> 刷出。
+    /// </param>
+    public void Write(string line, bool flushImmediately)
     {
         if (string.IsNullOrEmpty(line)) return;
         // 应用日志行按字符截断；结构化事件流不做省略号截断，否则会写出非法 JSON。
@@ -203,7 +220,7 @@ public sealed class RollingLogFile : IDisposable
                 if (_disabled) return;
                 var stream = _stream ??= OpenCurrent();
                 stream.Write(payload, 0, payload.Length);
-                stream.Flush();
+                if (flushImmediately) stream.Flush();
                 _currentBytes += payload.Length;
             }
             catch (Exception)
@@ -267,7 +284,7 @@ public sealed class RollingLogFile : IDisposable
         Directory.CreateDirectory(_directory);
         // 允许并发只读与删除：日志查看器/验收工具可在写入端存活期间读取当前文件。
         var stream = new FileStream(CurrentPath, FileMode.Append, FileAccess.Write,
-            FileShare.ReadWrite | FileShare.Delete);
+            FileShare.ReadWrite | FileShare.Delete, StreamBufferBytes);
         _currentBytes = stream.Length;
         return stream;
     }

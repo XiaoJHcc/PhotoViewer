@@ -29,6 +29,7 @@ internal static class PhotoLibraryChecks
             await VerifyUnidentifiableAsync(c);
             await VerifyRatingsAsync(c);
             await VerifyPersistenceAsync(c);
+            await VerifyMultiDotIdentityPersistenceAsync(c);
             await VerifyMigrationBackupAsync(c, directory);
             await VerifyHighSchemaVersionAsync(c, directory);
             await VerifyIoCacheLazyCreationAsync(c);
@@ -38,6 +39,8 @@ internal static class PhotoLibraryChecks
             await VerifyConcurrentLegacyMigrationAsync(c, directory);
             await VerifyFeatureWriteGenerationAsync(c);
             await VerifyFeatureDeleteKeepsLibraryAsync(c);
+            VerifyFeatureDatabasePathValidation(c);
+            await VerifyConcurrentReadDeleteAsync(c);
         }
         finally
         {
@@ -157,7 +160,7 @@ internal static class PhotoLibraryChecks
         c.Equal("Enrich 补齐亚秒", "120", enrichedAsset?.Identity.CaptureSubSec);
         c.Equal("Enrich 补齐曝光时间", 2000L, enrichedAsset?.Identity.ExposureUs);
         c.Equal("Enrich 保留原序列号", "S02", enrichedAsset?.Identity.CameraSerial);
-        c.Equal("Enrich 同步更新 LegacyFingerprint 为含亚秒 v1 指纹",
+        c.Equal("Enrich 同步更新 LegacyFingerprint 为含亚秒 v2 指纹",
             local.LegacyFingerprint, enrichedAsset?.Identity.LegacyFingerprint);
 
         // 只读 FindAssetAsync：命中返回对应资产，未入库不建档。
@@ -343,6 +346,169 @@ internal static class PhotoLibraryChecks
         PhotoRatingRecord? rating = await PhotoLibraryDatabase.GetRatingAsync(resolved.AssetId!);
         c.True("重开连接后显式 Missing 仍保留", rating?.State == PhotoRatingState.Missing && rating.Revision == 3,
             rating == null ? "无记录" : $"state={rating.State}, revision={rating.Revision}");
+    }
+
+    private static async Task VerifyMultiDotIdentityPersistenceAsync(Checks c)
+    {
+        c.Section("IDEN-01/05 多点文件名持久化与无串星");
+        DateTime wall = WallTime.AddDays(10);
+
+        var probeA = new PhotoIdentityProbe(
+            captureWallTime: wall,
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.001.jpg"),
+            cameraModel: "ILCE-7CM2");
+        c.Equal("DSC.001.jpg 主文件名", "dsc.001", probeA.OriginalStem);
+        PhotoAssetResolution createdA = await PhotoLibraryDatabase.ResolveAssetAsync(probeA);
+        c.True("多点文件名首次解析创建资产", createdA.Created && createdA.AssetId != null,
+            $"kind={createdA.Kind}");
+
+        var roundTripped = new PhotoIdentityProbe(
+            captureWallTime: probeA.CaptureWallTime,
+            originalStem: probeA.OriginalStem,
+            cameraModel: probeA.CameraModel);
+        PhotoAssetResolution hitA = await PhotoLibraryDatabase.ResolveAssetAsync(
+            PhotoIdentityProbe.Enrich(probeA, roundTripped));
+        c.Equal("多点文件名往返规范化仍唯一命中", createdA.AssetId, hitA.AssetId);
+        c.Equal("多点文件名往返命中层级", PhotoIdentityMatchKind.FullSignature, hitA.Kind);
+        PhotoAssetRecord? storedA = await PhotoLibraryDatabase.GetAssetAsync(createdA.AssetId!);
+        c.Equal("library.db 保留完整多点主文件名 dsc.001", "dsc.001", storedA?.Identity.OriginalStem);
+
+        c.Equal("写入 5★ 成功", 1,
+            await PhotoLibraryDatabase.SetRatingAsync(createdA.AssetId!, 5, RatingOriginKind.Manual));
+
+        var probeB = new PhotoIdentityProbe(
+            captureWallTime: wall,
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.002.jpg"),
+            cameraModel: "ILCE-7CM2");
+        PhotoIdentityMatch lookupB = await PhotoLibraryDatabase.FindAssetAsync(probeB);
+        c.Equal("同秒无亚秒 DSC.002.jpg 查询 DSC.001.jpg 返回 NoMatch",
+            PhotoIdentityMatchKind.NoMatch, lookupB.Kind);
+        PhotoAssetResolution resolvedB = await PhotoLibraryDatabase.ResolveAssetAsync(probeB);
+        c.True("DSC.002.jpg 建立独立资产",
+            resolvedB.Created && resolvedB.AssetId != null && resolvedB.AssetId != createdA.AssetId,
+            $"kind={resolvedB.Kind}");
+        c.True("DSC.002.jpg 不继承 DSC.001.jpg 的 5★",
+            await PhotoLibraryDatabase.GetRatingAsync(resolvedB.AssetId!) == null);
+
+        // 同名多点 RAW + JPEG 共享同一资产。
+        DateTime pairWall = wall.AddMinutes(1);
+        var pairRaw = new PhotoIdentityProbe(
+            captureWallTime: pairWall,
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.010.ARW"),
+            cameraModel: "ILCE-7CM2");
+        PhotoAssetResolution pairCreated = await PhotoLibraryDatabase.ResolveAssetAsync(pairRaw);
+        var pairJpeg = new PhotoIdentityProbe(
+            captureWallTime: pairWall,
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.010.JPG"),
+            cameraModel: "ILCE-7CM2");
+        PhotoAssetResolution pairHit = await PhotoLibraryDatabase.ResolveAssetAsync(pairJpeg);
+        c.Equal("同名多点 RAW+JPEG 命中同一资产", pairCreated.AssetId, pairHit.AssetId);
+        c.Equal("同名多点 RAW+JPEG 命中层级", PhotoIdentityMatchKind.FullSignature, pairHit.Kind);
+        PhotoAssetRecord? pairRecord = await PhotoLibraryDatabase.GetAssetAsync(pairCreated.AssetId!);
+        c.Equal("同名多点 RAW+JPEG 主文件名保持 dsc.010", "dsc.010", pairRecord?.Identity.OriginalStem);
+
+        // 多点改名别名：点号后缀在别名表与匹配中保持完整。
+        DateTime aliasWall = wall.AddMinutes(3);
+        var aliasOriginal = new PhotoIdentityProbe(
+            captureWallTime: aliasWall,
+            captureSubSec: "333",
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.020.ARW"),
+            cameraModel: "ILCE-7CM2",
+            focalLengthX100: 5000,
+            apertureX100: 280,
+            exposureUs: 1000,
+            iso: 100);
+        PhotoAssetResolution aliasCreated = await PhotoLibraryDatabase.ResolveAssetAsync(aliasOriginal);
+        var aliasRenamed = new PhotoIdentityProbe(
+            captureWallTime: aliasWall,
+            captureSubSec: "333",
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.021.JPG"),
+            cameraModel: "ILCE-7CM2",
+            focalLengthX100: 5000,
+            apertureX100: 280,
+            exposureUs: 1000,
+            iso: 100);
+        PhotoAssetResolution aliasRenamedResult = await PhotoLibraryDatabase.ResolveAssetAsync(aliasRenamed);
+        c.Equal("多点改名按 L3 命中同一资产", aliasCreated.AssetId, aliasRenamedResult.AssetId);
+        c.Equal("多点改名命中层级", PhotoIdentityMatchKind.RenamedExact, aliasRenamedResult.Kind);
+        PhotoAssetRecord? aliasRecord = await PhotoLibraryDatabase.GetAssetAsync(aliasCreated.AssetId!);
+        c.True("多点改名别名保留完整点号后缀",
+            aliasRecord != null && aliasRecord.NameAliases.Contains("dsc.021"),
+            aliasRecord == null ? "资产缺失" : string.Join(",", aliasRecord.NameAliases));
+        PhotoAssetResolution aliasLookup = await PhotoLibraryDatabase.ResolveAssetAsync(new PhotoIdentityProbe(
+            captureWallTime: aliasWall,
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.021.JPG"),
+            cameraModel: "ILCE-7CM2"));
+        c.Equal("多点别名参与 L2 匹配命中同一资产", aliasCreated.AssetId, aliasLookup.AssetId);
+        c.Equal("多点别名 L2 命中层级", PhotoIdentityMatchKind.FullSignature, aliasLookup.Kind);
+
+        // 直接改库模拟历史上已截断为 'dsc' 的旧行：读取不改写，多候选碰撞返回 Ambiguous。
+        DateTime legacyWall = wall.AddMinutes(2);
+        var legacyFirst = new PhotoIdentityProbe(
+            captureWallTime: legacyWall,
+            captureSubSec: "111",
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.001.jpg"),
+            cameraModel: "ILCE-7CM2");
+        var legacySecond = new PhotoIdentityProbe(
+            captureWallTime: legacyWall,
+            captureSubSec: "222",
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.002.jpg"),
+            cameraModel: "ILCE-7CM2");
+        PhotoAssetResolution legacyCreatedFirst = await PhotoLibraryDatabase.ResolveAssetAsync(legacyFirst);
+        PhotoAssetResolution legacyCreatedSecond = await PhotoLibraryDatabase.ResolveAssetAsync(legacySecond);
+        c.True("历史截断样本两条资产分别建库",
+            legacyCreatedFirst.Created && legacyCreatedSecond.Created
+            && legacyCreatedFirst.AssetId != legacyCreatedSecond.AssetId);
+
+        await using (var conn = PhotoLibraryDatabase.OpenConnection())
+        {
+            foreach (string assetId in new[] { legacyCreatedFirst.AssetId!, legacyCreatedSecond.AssetId! })
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "UPDATE photo_identities SET original_stem = 'dsc' WHERE asset_id = $id;";
+                cmd.Parameters.AddWithValue("$id", assetId);
+                await cmd.ExecuteNonQueryAsync();
+            }
+        }
+
+        PhotoAssetRecord? legacyRecord = await PhotoLibraryDatabase.GetAssetAsync(legacyCreatedFirst.AssetId!);
+        c.Equal("历史已截断主文件名读取保持原样", "dsc", legacyRecord?.Identity.OriginalStem);
+        c.Equal("历史已截断记录读取不崩溃且别名集合为空", 0, legacyRecord?.NameAliases.Count ?? -1);
+
+        long beforeAmbiguous = await PhotoLibraryDatabase.CountAssetsAsync();
+        var legacyIncoming = new PhotoIdentityProbe(
+            captureWallTime: legacyWall,
+            originalStem: "dsc",
+            cameraModel: "ILCE-7CM2");
+        PhotoIdentityMatch legacyFind = await PhotoLibraryDatabase.FindAssetAsync(legacyIncoming);
+        c.Equal("历史截断行多候选碰撞返回 Ambiguous", PhotoIdentityMatchKind.Ambiguous, legacyFind.Kind);
+        c.True("历史截断行 Ambiguous 不携带候选", legacyFind.Candidate is null);
+        PhotoAssetResolution legacyResolve = await PhotoLibraryDatabase.ResolveAssetAsync(legacyIncoming);
+        c.Equal("历史截断行 Resolve 同样报告 Ambiguous", PhotoIdentityMatchKind.Ambiguous, legacyResolve.Kind);
+        c.Equal("历史截断行 Ambiguous 不创建资产", beforeAmbiguous, await PhotoLibraryDatabase.CountAssetsAsync());
+        PhotoAssetRecord? legacyAfter = await PhotoLibraryDatabase.GetAssetAsync(legacyCreatedFirst.AssetId!);
+        c.Equal("历史截断主文件名在歧义查询后仍未被改写", "dsc", legacyAfter?.Identity.OriginalStem);
+
+        // 既有资产的改名别名保持完整。
+        var existing = new PhotoIdentityProbe(
+            captureWallTime: WallTime,
+            captureTzOffset: "+08:00",
+            captureSubSec: "450",
+            originalStem: "DSC01234",
+            cameraMake: "Sony",
+            cameraModel: "ILCE-7CM2",
+            cameraSerial: "S01",
+            focalLengthX100: 5000,
+            apertureX100: 280,
+            exposureUs: 1000,
+            iso: 100);
+        PhotoAssetResolution existingResolution = await PhotoLibraryDatabase.ResolveAssetAsync(existing);
+        PhotoAssetRecord? existingAsset = await PhotoLibraryDatabase.GetAssetAsync(existingResolution.AssetId!);
+        c.True("多点文件名用例后既有资产仍命中且改名别名完整",
+            existingResolution.Kind == PhotoIdentityMatchKind.FullSignature
+            && existingAsset != null
+            && existingAsset.NameAliases.Contains("westlake_001"),
+            existingAsset == null ? "资产缺失" : string.Join(",", existingAsset.NameAliases));
     }
 
     private static async Task VerifyConnectionPragmasAsync(Checks c)
@@ -701,6 +867,187 @@ internal static class PhotoLibraryChecks
         c.True("删除特征库后 library 资产仍在", asset != null && asset.Identity.OriginalStem == "dsc07000");
         c.True("删除特征库后 library 星级仍在",
             rating is { State: PhotoRatingState.Rated, Value: 5, Revision: 1 });
+    }
+
+    private static void VerifyFeatureDatabasePathValidation(Checks c)
+    {
+        string directory = Path.GetDirectoryName(PhotoDatabase.DatabasePath)!;
+        (string Label, string? Path)[] dangerousPaths =
+        [
+            ("library.db", PhotoLibraryDatabase.DatabasePath),
+            ("io_cache.db", IoMetadataCacheDatabase.DatabasePath),
+            ("features.db-wal", Path.Combine(directory, "features.db-wal")),
+            ("features.db-shm", Path.Combine(directory, "features.db-shm")),
+            ("features.db-journal", Path.Combine(directory, "features.db-journal")),
+            ("空路径", ""),
+            ("空白路径", "   "),
+            ("null 路径", null),
+            ("已存在目录", directory),
+        ];
+
+        foreach (var (label, path) in dangerousPaths)
+        {
+            c.ThrowsExact<InvalidOperationException>(
+                "清除特征库拒绝危险路径：" + label,
+                () => PhotoDatabase.ValidateFeatureDatabasePathForClear(path));
+        }
+
+        c.ThrowsExact<InvalidOperationException>(
+            "清除特征库拒绝大小写变体资产库路径",
+            () => PhotoDatabase.ValidateFeatureDatabasePathForClear(
+                Path.Combine(directory, "LIBRARY.DB")));
+    }
+
+    private static async Task VerifyConcurrentReadDeleteAsync(Checks c)
+    {
+#if PHOTOVIEWER_DINO
+        string libraryPath = PhotoLibraryDatabase.DatabasePath;
+        string ioCachePath = IoMetadataCacheDatabase.DatabasePath;
+        string databasePath = PhotoDatabase.DatabasePath;
+
+        // 写入多组带大 payload 的三表种子数据，确保 WAL 中有真实帧。
+        byte[] clsBlob = new byte[32 * 1024];
+        byte[] patchBlob = new byte[256 * 1024];
+        Array.Fill(clsBlob, (byte)7);
+        Array.Fill(patchBlob, (byte)9);
+        for (int i = 1; i <= 2; i++)
+        {
+            var seedInput = new PhotoFingerprintInput
+            {
+                FilenameNoExt = "a1-concurrent-read-" + i,
+                CaptureTime = WallTime.AddHours(6 + i),
+                CaptureSubSec = "33" + i,
+            };
+            bool seeded = await PhotoDatabase.WriteIndexedAsync(
+                seedInput, "a1-concurrent-read-" + i, "a1-test-model",
+                clsBlob, patchBlob, null, null);
+            c.True($"并发读清库前置：写入第 {i} 组三表种子数据", seeded);
+        }
+
+        await using (var seedCheck = PhotoDatabase.OpenConnection())
+        {
+            c.Equal("并发读清库前置：photos 有种子行", 2L,
+                await ScalarAsync<long>(seedCheck, "SELECT COUNT(*) FROM photos;"));
+            c.Equal("并发读清库前置：photo_features 有种子行", 2L,
+                await ScalarAsync<long>(seedCheck, "SELECT COUNT(*) FROM photo_features;"));
+            c.Equal("并发读清库前置：photo_patches 有种子行", 2L,
+                await ScalarAsync<long>(seedCheck, "SELECT COUNT(*) FROM photo_patches;"));
+
+            // 最后一条 DELETE 被拒绝时，前两张表也必须回滚，原始错误保留给调用方。
+            await using var command = seedCheck.CreateCommand();
+            command.CommandText = """
+                CREATE TRIGGER block_clear BEFORE DELETE ON photos
+                BEGIN SELECT RAISE(ABORT, 'test: reject feature clear'); END;
+                """;
+            await command.ExecuteNonQueryAsync();
+            try
+            {
+                await c.ThrowsAssignableAsync<SqliteException>("清库保留非锁冲突的 SQLite 错误",
+                    () => PhotoDatabase.DeleteDatabaseAsync());
+                foreach (var table in new[] { "photos", "photo_features", "photo_patches" })
+                    c.Equal($"清库中止后 {table} 保留全部记录", 2L,
+                        await ScalarAsync<long>(seedCheck, $"SELECT COUNT(*) FROM {table};"));
+            }
+            finally
+            {
+                command.CommandText = "DROP TRIGGER block_clear;";
+                await command.ExecuteNonQueryAsync();
+            }
+        }
+
+        // 长读事务持有活跃 WAL read mark，跨 DeleteDatabaseAsync() 全程保持。
+        await using (var readerConn = PhotoDatabase.OpenConnection())
+        {
+            await using var readTx = readerConn.BeginTransaction(
+                System.Data.IsolationLevel.Serializable, deferred: true);
+            var snapshotFingerprints = new List<string>();
+
+            {
+                await using var snapshotCmd = readerConn.CreateCommand();
+                snapshotCmd.Transaction = readTx;
+                snapshotCmd.CommandText = "SELECT fingerprint FROM photos ORDER BY fingerprint;";
+                await using var snapshotReader = await snapshotCmd.ExecuteReaderAsync();
+                bool hasFirstRow = await snapshotReader.ReadAsync();
+                c.True("长读事务读取到快照首行", hasFirstRow);
+                if (hasFirstRow) snapshotFingerprints.Add(snapshotReader.GetString(0));
+
+                Exception? deleteFailure = null;
+                try
+                {
+                    await PhotoDatabase.DeleteDatabaseAsync();
+                }
+                catch (Exception ex)
+                {
+                    deleteFailure = ex;
+                }
+
+                c.True("长读事务并发清库成功返回", deleteFailure == null,
+                    deleteFailure?.ToString() ?? string.Empty);
+                c.True("WAL 仍有活跃读者时清库检测到 checkpoint busy",
+                    PhotoDatabase.LastDeleteCheckpointBusyForTest);
+                c.True("checkpoint busy 时保留特征库主文件", File.Exists(databasePath));
+                c.True("checkpoint busy 时保留 -wal 侧文件", File.Exists(databasePath + "-wal"));
+
+                while (await snapshotReader.ReadAsync())
+                {
+                    snapshotFingerprints.Add(snapshotReader.GetString(0));
+                }
+            }
+
+            c.Equal("长读事务快照仍完整读出全部行", 2, snapshotFingerprints.Count);
+            c.True("长读事务快照内容未被清库破坏",
+                snapshotFingerprints.Contains("a1-concurrent-read-1")
+                && snapshotFingerprints.Contains("a1-concurrent-read-2"));
+
+            async Task<long> SnapshotCountAsync(string table)
+            {
+                await using var cmd = readerConn.CreateCommand();
+                cmd.Transaction = readTx;
+                cmd.CommandText = $"SELECT COUNT(*) FROM {table};";
+                return (long)(await cmd.ExecuteScalarAsync())!;
+            }
+
+            c.Equal("长读事务快照 photos 行数不变", 2L, await SnapshotCountAsync("photos"));
+            c.Equal("长读事务快照 photo_features 行数不变", 2L, await SnapshotCountAsync("photo_features"));
+            c.Equal("长读事务快照 photo_patches 行数不变", 2L, await SnapshotCountAsync("photo_patches"));
+
+            c.Equal("新连接立即看到特征库已清空", 0L, await PhotoDatabase.CountAsync());
+            await using (var freshConn = PhotoDatabase.OpenConnection())
+            {
+                c.Equal("新连接 photo_features 已清空", 0L,
+                    await ScalarAsync<long>(freshConn, "SELECT COUNT(*) FROM photo_features;"));
+                c.Equal("新连接 photo_patches 已清空", 0L,
+                    await ScalarAsync<long>(freshConn, "SELECT COUNT(*) FROM photo_patches;"));
+            }
+
+            c.True("清库后 library.db 不受影响", File.Exists(libraryPath));
+            c.True("清库后 io_cache.db 不受影响", File.Exists(ioCachePath));
+        }
+
+        // 长读事务已释放：再次清库应完成 checkpoint 与物理空间回收。
+        long staleGeneration = PhotoDatabase.CaptureWriteGeneration();
+        await PhotoDatabase.DeleteDatabaseAsync();
+        c.True("读者关闭后清库 checkpoint 不再 busy",
+            !PhotoDatabase.LastDeleteCheckpointBusyForTest);
+        c.Equal("空闲清库后特征库为空", 0L, await PhotoDatabase.CountAsync());
+        c.True("空闲清库后特征库主文件仍存在", File.Exists(databasePath));
+
+        var postInput = new PhotoFingerprintInput
+        {
+            FilenameNoExt = "a1-post-idle-clear",
+            CaptureTime = WallTime.AddHours(9),
+            CaptureSubSec = "444",
+        };
+        c.True("空闲清库后旧代际写入被静默丢弃", !await PhotoDatabase.WriteIndexedAsync(
+            postInput, "a1-post-idle-clear", "a1-test-model", [1, 2, 3], null, null, null,
+            writeGeneration: staleGeneration));
+        long currentGeneration = PhotoDatabase.CaptureWriteGeneration();
+        c.True("空闲清库后当前代际写入正常落库", await PhotoDatabase.WriteIndexedAsync(
+            postInput, "a1-post-idle-clear", "a1-test-model", [4, 5, 6], null, null, null,
+            writeGeneration: currentGeneration));
+        c.True("空闲清库后新写入可读取",
+            await PhotoDatabase.GetAsync("a1-post-idle-clear") != null);
+#endif
     }
 
     private static async Task<T> ScalarAsync<T>(SqliteConnection conn, string sql)

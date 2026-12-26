@@ -34,7 +34,21 @@ public sealed class OpenRequestChannel
     private readonly Queue<OpenRequest> _pending = new();
     private readonly SemaphoreSlim _available = new(0);
     private bool _completed;
-    private bool _running;
+    private Task? _activeConsumer;
+    private CancellationToken _activeConsumerToken;
+
+    /// <summary>创建请求通道。</summary>
+    /// <param name="completeOnCoordinatorDispose">
+    /// 工作区协调器释放时是否完成并关闭通道：桌面端随主窗释放关闭；
+    /// Android 同进程销毁重进时通道保持开放，由下一轮工作区的消费者接管已排队请求。
+    /// </param>
+    public OpenRequestChannel(bool completeOnCoordinatorDispose = true)
+    {
+        CompleteOnCoordinatorDispose = completeOnCoordinatorDispose;
+    }
+
+    /// <summary>工作区协调器释放时是否关闭通道（关闭后拒绝新请求）。</summary>
+    public bool CompleteOnCoordinatorDispose { get; }
 
     public bool Publish(OpenRequest request)
     {
@@ -75,10 +89,28 @@ public sealed class OpenRequestChannel
     {
         ArgumentNullException.ThrowIfNull(handler);
         ArgumentNullException.ThrowIfNull(onError);
-        lock (_syncRoot)
+
+        var lifetime = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        while (true)
         {
-            if (_running) throw new InvalidOperationException("打开请求只允许一个消费者");
-            _running = true;
+            Task previous;
+            lock (_syncRoot)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_activeConsumer is null)
+                {
+                    _activeConsumer = lifetime.Task;
+                    _activeConsumerToken = cancellationToken;
+                    break;
+                }
+
+                if (CompleteOnCoordinatorDispose || !_activeConsumerToken.IsCancellationRequested)
+                    throw new InvalidOperationException("打开请求只允许一个消费者");
+                previous = _activeConsumer;
+            }
+
+            // 只等待真正持有队列的消费者。等待者自身被取消时不能替换交接信号。
+            await previous.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         try
@@ -89,6 +121,13 @@ public sealed class OpenRequestChannel
                 OpenRequest request;
                 lock (_syncRoot)
                 {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        // 消费者卸任而非通道完成：尚未取出的请求留在队列交给下一轮消费者，并归还已取的信号量许可。
+                        if (!_completed && _pending.Count > 0) _available.Release();
+                        throw new OperationCanceledException(cancellationToken);
+                    }
+
                     if (_pending.Count == 0)
                     {
                         if (_completed) return;
@@ -119,8 +158,10 @@ public sealed class OpenRequestChannel
             List<TaskCompletionSource>? canceled = null;
             lock (_syncRoot)
             {
-                _running = false;
-                if (_completed || cancellationToken.IsCancellationRequested)
+                _activeConsumerToken = default;
+                _activeConsumer = null;
+                // 仅通道完成才取消排队请求的完成句柄；消费者卸任时队列原样留给下一轮消费者。
+                if (_completed)
                 {
                     foreach (var pending in _pending)
                     {
@@ -133,6 +174,7 @@ public sealed class OpenRequestChannel
             {
                 foreach (var completion in canceled) completion.TrySetCanceled();
             }
+            lifetime.TrySetResult();
         }
     }
 
@@ -142,7 +184,7 @@ public sealed class OpenRequestChannel
         lock (_syncRoot)
         {
             _completed = true;
-            if (!_running)
+            if (_activeConsumer is null)
             {
                 foreach (var pending in _pending)
                 {

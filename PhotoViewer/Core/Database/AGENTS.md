@@ -26,5 +26,5 @@
 - **三库物理隔离**：默认路径只取自 `Core.Platform.AppDataRoot`；两个可重建库禁止枚举、迁移或删除其他库文件，`DeleteDatabaseAsync` 只触碰当前特征库主文件及 `-wal`/`-shm`。
 - **身份解析与评分审计**：`ResolveAssetAsync` 在单次 `IMMEDIATE` 事务内执行查候选→`PhotoIdentityMatcher.Match`→`Enrich`（只补空列）与别名登记或新建 UUIDv7 资产，`Ambiguous`/`Unidentifiable` 不落库；`asset_ratings` 区分 `Missing`/`Rated`/`Rejected` 并递增 `revision`，逐条记 `rating_sync_log`。
 - **SQLite 连接纪律**：`journal_mode=WAL` 仅在建库或重建的单连接上执行一次；每次开连接设 `busy_timeout=5000; foreign_keys=ON;`，`library.db` 用 `synchronous=FULL`，两可重建库用 `synchronous=NORMAL`；禁止每条连接重复写 `journal_mode`。
-- **特征写闸、代际与通知**：所有写入经单一写闸串行提交并在计算前捕获代际、提交时复核；`WriteSingleCvAsync` 为两版共用单图 CV 入口（保留已有 EXIF 与 rating）；物理写入登记 `DiskWriteTracker`；批量/单图写成功在写闸外发布 `FeatureWritten`，`DeleteDatabaseAsync` 在写闸与初始化锁内推进代际、清连接池、删三文件重建后锁外发布 `DatabaseReset`。
+- **特征写闸、代际与通知**：所有写入经单一写闸串行提交并在计算前捕获代际、提交时复核。`WriteSingleCvAsync` 为两版共用单图 CV 入口（保留已有 EXIF 与 rating）。物理写入登记 `DiskWriteTracker`，批量/单图写成功在写闸外发布 `FeatureWritten`。`DeleteDatabaseAsync` 在写闸内推进代际、排空内部读租约并按 `DATA-04` 事务清空兼容库。提交后的空间回收允许延后，锁外发布 `DatabaseReset`。
 - **Schema 自愈边界**：`features.db` 启动期缺关键列或残留旧列（`feature_vector`/`heatmap`/缺 `cv_image_width`/`cv_image_height`/`focal_length`）及 `io_cache.db` `user_version` 不匹配时仅自删重建；`capture_time` 缺失拒绝写入 `features.db`。

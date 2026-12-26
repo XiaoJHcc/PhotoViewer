@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Exif;
+using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 
@@ -12,7 +13,8 @@ namespace PhotoViewer.Core.Rating.Sync;
 /// <summary>
 /// 矩阵同步执行器：只执行用户勾选的目标列，复用安全原位写底座，按目标目录介质画像限流。
 /// 取消只拦截尚未进入物理写入的下一项；已开始的单文件写入传入 <see cref="CancellationToken.None"/>，
-/// 完成提交/校验/恢复后再退出。
+/// 完成提交/校验/恢复后再退出。写入前重新复核标准来源与目标来源未发生外部变化，
+/// 物理写入与失败真值重读纳入 <see cref="DiskWriteTracker"/> 不可取消区间。
 /// </summary>
 public static class RatingSyncExecutor
 {
@@ -136,6 +138,7 @@ public static class RatingSyncExecutor
 
         bool hasAuditLogs = !additionalLogs.IsEmpty;
         bool databaseCanceled = databaseItems.Length > 0 && cancellationToken.IsCancellationRequested;
+        var batchItems = new List<(ExecutableItem Item, RatingSyncDatabaseWrite Write)>();
         if (databaseCanceled)
         {
             foreach (var item in databaseItems)
@@ -144,50 +147,73 @@ public static class RatingSyncExecutor
                 ReportProgress(item);
             }
         }
-
-        var writes = new List<RatingSyncDatabaseWrite>(databaseCanceled ? 0 : databaseItems.Length);
-        if (!databaseCanceled)
+        else
         {
             foreach (var item in databaseItems)
             {
+                try
+                {
+                    await VerifyStandardSourceAsync(plan, item, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    outcomes.Add(await FailedDatabaseOutcomeAsync(item, exception).ConfigureAwait(false));
+                    ReportProgress(item);
+                    continue;
+                }
+
                 int target = item.TargetRating;
-                writes.Add(new RatingSyncDatabaseWrite(
+                var dbCell = FindCell(item.Row, item.Column.Id);
+                var write = new RatingSyncDatabaseWrite(
                     item.Row.AssetId,
                     item.Row.Identity,
                     sourceLabel,
                     item.Column.HeaderTitle,
                     target < 0 ? PhotoRatingState.Rejected : PhotoRatingState.Rated,
-                    target));
+                    target)
+                {
+                    ExpectedRevision = dbCell?.DatabaseRevision,
+                    ExpectedState = dbCell is { Exists: true } ? ToDatabaseState(dbCell.Snapshot.State) : null,
+                    ExpectedValue = dbCell is { Exists: true } ? dbCell.Snapshot.ValueOrNull : null,
+                    CheckExpectedMissing = dbCell is null || !dbCell.Exists,
+                };
+                batchItems.Add((item, write));
             }
         }
 
-        if (writes.Count > 0 || hasAuditLogs)
+        if (batchItems.Count > 0 || hasAuditLogs)
         {
+            var writes = batchItems.Select(entry => entry.Write).ToList();
             try
             {
                 var results = await PhotoLibraryDatabase.ApplySyncBatchAsync(
                         batchId, writes, additionalLogs.ToArray(), CancellationToken.None)
                     .ConfigureAwait(false);
 
-                for (int i = 0; i < writes.Count; i++)
+                for (int i = 0; i < batchItems.Count; i++)
                 {
-                    var item = databaseItems[i];
+                    var item = batchItems[i].Item;
                     var result = i < results.Count ? results[i] : null;
-                    var outcome = CreateDatabaseOutcome(item, result);
+                    var outcome = await CreateDatabaseOutcomeAsync(item, result).ConfigureAwait(false);
                     outcomes.Add(outcome);
                     if (outcome.Succeeded) databaseModified = true;
                     ReportProgress(item);
                 }
             }
+            catch (OperationCanceledException)
+            {
+                foreach (var entry in batchItems)
+                {
+                    outcomes.Add(CanceledOutcome(entry.Item));
+                    ReportProgress(entry.Item);
+                }
+            }
             catch (Exception exception)
             {
-                if (!databaseCanceled)
+                foreach (var entry in batchItems)
                 {
-                    foreach (var item in databaseItems)
-                    {
-                        outcomes.Add(FailedOutcome(item, exception));
-                        ReportProgress(item);
-                    }
+                    outcomes.Add(await FailedDatabaseOutcomeAsync(entry.Item, exception).ConfigureAwait(false));
+                    ReportProgress(entry.Item);
                 }
             }
         }
@@ -231,8 +257,26 @@ public static class RatingSyncExecutor
             }
         }
 
-        return items;
+        if (items.Count <= 1) return items;
+
+        // 同一行同一作用域内多个逻辑列可能指向同一物理目标（内嵌列回退与 XMP 列）：
+        // 优先保留直接的 XMP 列动作并跳过冗余回退，保证物理文件每次同步只写一次。
+        return items
+            .GroupBy(DedupeKey, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group
+                .OrderBy(item => IsFallbackAction(item.Plan.Action) ? 1 : 0)
+                .ThenBy(item => item.Order)
+                .First())
+            .OrderBy(item => item.Order)
+            .ToList();
     }
+
+    private static string DedupeKey(ExecutableItem item) =>
+        item.Row.RowId + "\u0001" + item.Column.ScopeId + "\u0001" + item.TargetKey;
+
+    private static bool IsFallbackAction(RatingSyncCellActionKind action) => action is
+        RatingSyncCellActionKind.CreateSidecarFallback
+        or RatingSyncCellActionKind.UpdateExistingSidecarFallback;
 
     private static string TargetKeyFor(
         RatingSyncRow row,
@@ -275,12 +319,26 @@ public static class RatingSyncExecutor
         if (cancellationToken.IsCancellationRequested)
             return FileItemResult.Canceled(item);
 
+        IDisposable? writeScope = null;
+        bool touchedDisk = false;
+        IFileRef? touchedFile = null;
+        XmpRatingSource touchedSourceKind = XmpRatingSource.Embedded;
+        string? pendingSidecarName = null;
+        IFolderRef? pendingSidecarFolder = null;
+
         try
         {
+            if (IsSidecarAction(item.Plan.Action)
+                && !IsSidecarTargetAuthorized(plan, item.Column.ScopeId))
+            {
+                throw new StorageException(StorageError.Unsupported, Strings.Reason.AccessOrWriteDenied);
+            }
+
+            await VerifyStandardSourceAsync(plan, item, cancellationToken).ConfigureAwait(false);
+
             XmpRatingSnapshot after;
             bool createdSidecar = false;
             IFileRef writtenFile;
-            var affectedFiles = new HashSet<string>(StringComparer.Ordinal);
 
             switch (item.Plan.Action)
             {
@@ -288,15 +346,9 @@ public static class RatingSyncExecutor
                 {
                     var file = FindCell(item.Row, item.Column.Id)?.File
                         ?? throw new StorageException(StorageError.ObjectGone, Strings.Reason.FileNotFound);
-                    var probe = await XmpRatingReader
-                        .ProbeEmbeddedAsync(file, cancellationToken)
-                        .ConfigureAwait(false);
-                    if (probe.XmpDirectoryCount > 1 || probe.HasExtendedXmp || probe.HasNullMeta)
-                    {
-                        throw new StorageException(
-                            StorageError.Unsupported,
-                            Strings.Reason.XmpMultiplePackets);
-                    }
+                    touchedFile = file;
+                    touchedSourceKind = XmpRatingSource.Embedded;
+                    await VerifyEmbeddedTargetAsync(item, file, cancellationToken).ConfigureAwait(false);
 
                     var store = XmpRatingStoreFactory.Create(file);
                     var preparation = await store
@@ -305,13 +357,20 @@ public static class RatingSyncExecutor
                     if (cancellationToken.IsCancellationRequested)
                         return FileItemResult.Canceled(item);
 
-                    using var writeScope = DiskWriteTracker.Begin();
+                    writeScope = DiskWriteTracker.TryBegin();
+                    if (writeScope is null)
+                        return FileItemResult.Canceled(item);
+                    touchedDisk = true;
+
                     var receipt = await store
                         .CommitAsync(preparation, CancellationToken.None)
                         .ConfigureAwait(false);
                     if (receipt.Failure != null)
                     {
-                        LogChannel.LogError($"[RatingSync] {file.Name} 写入失败：{receipt.Failure}");
+                        LogChannel.LogError(
+                            "[RatingSync] rating write failed ({FileName}): {Reason}",
+                            file.Name,
+                            receipt.Failure);
                         throw new StorageException(StorageError.IoError, receipt.Failure);
                     }
 
@@ -325,6 +384,10 @@ public static class RatingSyncExecutor
                 {
                     var sidecar = FindSidecarCell(item.Row, item.Column.ScopeId)?.File
                         ?? throw new StorageException(StorageError.ObjectGone, Strings.Rating.SidecarTargetMissing);
+                    touchedFile = sidecar;
+                    touchedSourceKind = XmpRatingSource.Sidecar;
+                    await VerifySidecarTargetAsync(item, sidecar, cancellationToken).ConfigureAwait(false);
+
                     var store = XmpRatingStoreFactory.CreateSidecar(sidecar);
                     var preparation = await store
                         .PrepareAsync(target, safeMode, cancellationToken)
@@ -332,13 +395,20 @@ public static class RatingSyncExecutor
                     if (cancellationToken.IsCancellationRequested)
                         return FileItemResult.Canceled(item);
 
-                    using var writeScope = DiskWriteTracker.Begin();
+                    writeScope = DiskWriteTracker.TryBegin();
+                    if (writeScope is null)
+                        return FileItemResult.Canceled(item);
+                    touchedDisk = true;
+
                     var receipt = await store
                         .CommitAsync(preparation, CancellationToken.None)
                         .ConfigureAwait(false);
                     if (receipt.Failure != null)
                     {
-                        LogChannel.LogError($"[RatingSync] {sidecar.Name} 写入失败：{receipt.Failure}");
+                        LogChannel.LogError(
+                            "[RatingSync] rating write failed ({FileName}): {Reason}",
+                            sidecar.Name,
+                            receipt.Failure);
                         throw new StorageException(StorageError.IoError, receipt.Failure);
                     }
 
@@ -353,34 +423,37 @@ public static class RatingSyncExecutor
                     var scope = ResolveScope(plan, item.Column.ScopeId);
                     var folder = scope.Folder
                         ?? throw new StorageException(StorageError.ObjectGone, Strings.Reason.FolderNotFound);
+                    if (folder.Capabilities.AtomicCreate != StorageCapability.Supported)
+                        throw new StorageException(StorageError.Unsupported, Strings.Sync.DetailNoCreateSidecarInDir);
+
                     string sidecarName = ResolveStem(item.Row, item.Column) + ".xmp";
-
-                    var existing = await folder
-                        .FindFileAsync(sidecarName, cancellationToken)
+                    var existing = await XmpSidecarDiscovery
+                        .FindInFolderForWriteAsync(folder, sidecarName, cancellationToken)
                         .ConfigureAwait(false);
-                    if (existing != null)
-                    {
-                        var existingState = await RatingSourceReader
-                            .ReadSidecarAsync(existing, CancellationToken.None)
-                            .ConfigureAwait(false);
-                        if (existingState.Snapshot.ValueOrNull != target)
-                            throw StorageException.ChangedExternally(sidecarName);
-
-                        after = existingState.Snapshot;
-                        writtenFile = existing;
-                        break;
-                    }
+                    if (existing.Count > 0)
+                        throw StorageException.ChangedExternally(sidecarName);
 
                     if (cancellationToken.IsCancellationRequested)
                         return FileItemResult.Canceled(item);
 
                     byte[] bytes = MinimalXmpSidecarBuilder.BuildBytes(target);
+                    pendingSidecarName = sidecarName;
+                    pendingSidecarFolder = folder;
+                    touchedSourceKind = XmpRatingSource.Sidecar;
+                    writeScope = DiskWriteTracker.TryBegin();
+                    if (writeScope is null)
+                        return FileItemResult.Canceled(item);
+                    touchedDisk = true;
+
                     var created = await folder
                         .CreateFileWithContentAsync(
                             sidecarName,
                             (stream, token) => stream.WriteAsync(bytes, token).AsTask(),
                             CancellationToken.None)
                         .ConfigureAwait(false);
+                    touchedFile = created;
+                    pendingSidecarName = null;
+                    pendingSidecarFolder = null;
                     var readBack = await RatingSourceReader
                         .ReadSidecarAsync(created, CancellationToken.None)
                         .ConfigureAwait(false);
@@ -401,28 +474,9 @@ public static class RatingSyncExecutor
                     throw new InvalidOperationException(Strings.Reason.StorageUnsupported);
             }
 
-            foreach (var cell in item.Row.Cells.Values)
-            {
-                if (!string.Equals(cell.ScopeId, item.Column.ScopeId, StringComparison.Ordinal)) continue;
-                if (cell.File != null) affectedFiles.Add(cell.File.StorageId.Value);
-            }
-
-            affectedFiles.Add(writtenFile.StorageId.Value);
-
-            // 先收齐本行受影响的文件（含同作用域其它来源与新建 sidecar），再统一失效缓存。
-            foreach (var fileId in affectedFiles)
-            {
-                try
-                {
-                    await IoMetadataCacheDatabase
-                        .InvalidateStorageAsync(fileId, CancellationToken.None)
-                        .ConfigureAwait(false);
-                }
-                catch (Exception)
-                {
-                    // 缓存失效属于刷新提示；写盘成功不因缓存数据库不可用而回退。
-                }
-            }
+            var (affectedFileIds, affectedFolderId) = await CollectAffectedAndInvalidateAsync(
+                    plan, item, writtenFile)
+                .ConfigureAwait(false);
             var outcome = new RatingSyncItemOutcome(
                 item.Row.RowId,
                 item.Column.Id,
@@ -444,8 +498,8 @@ public static class RatingSyncExecutor
                     createdSidecar
                         ? RatingSyncOutcome.CreatedSidecar
                         : RatingSyncOutcome.Applied),
-                affectedFiles.ToArray(),
-                ResolveScope(plan, item.Column.ScopeId).Folder?.StorageId.Value);
+                affectedFileIds,
+                affectedFolderId);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -453,7 +507,40 @@ public static class RatingSyncExecutor
         }
         catch (Exception exception)
         {
-            var outcome = new RatingSyncItemOutcome(
+            // 失败后必须重读实际磁盘真值并失效受影响文件与目录，绝不以写入前快照冒充盘面。
+            var failureFile = touchedFile;
+            if (failureFile is null)
+            {
+                var (candidate, kind) = ResolveFailureTarget(item);
+                failureFile = candidate;
+                if (candidate is not null) touchedSourceKind = kind;
+            }
+
+            if (failureFile is null
+                && pendingSidecarName is null
+                && item.Plan.Action is
+                    RatingSyncCellActionKind.CreateSidecar or RatingSyncCellActionKind.CreateSidecarFallback)
+            {
+                var scope = ResolveScope(plan, item.Column.ScopeId);
+                if (scope.Folder is { } folder)
+                {
+                    pendingSidecarFolder = folder;
+                    pendingSidecarName = ResolveStem(item.Row, item.Column) + ".xmp";
+                    touchedSourceKind = XmpRatingSource.Sidecar;
+                }
+            }
+
+            var truth = await CollectFailureTruthAsync(
+                    plan,
+                    item,
+                    failureFile,
+                    touchedSourceKind,
+                    pendingSidecarName,
+                    pendingSidecarFolder,
+                    exception,
+                    touchedDisk)
+                .ConfigureAwait(false);
+            var failedOutcome = new RatingSyncItemOutcome(
                 item.Row.RowId,
                 item.Column.Id,
                 item.Column.HeaderTitle,
@@ -463,27 +550,452 @@ public static class RatingSyncExecutor
                 Canceled: false,
                 Error: Platform.StatusMessages.ReasonFor(exception),
                 BeforeSnapshot: before,
-                AfterSnapshot: before);
+                AfterSnapshot: truth.After);
             return new FileItemResult(
-                outcome,
-                BuildLog(item, sourceLabel, before, before, RatingSyncOutcome.Failed),
-                Array.Empty<string>(),
-                null);
+                failedOutcome,
+                BuildLog(item, sourceLabel, before, truth.After, RatingSyncOutcome.Failed),
+                truth.AffectedFileIds,
+                truth.FolderId);
+        }
+        finally
+        {
+            writeScope?.Dispose();
         }
     }
 
-    private static RatingSyncItemOutcome CreateDatabaseOutcome(
+    private static (IFileRef? File, XmpRatingSource Kind) ResolveFailureTarget(ExecutableItem item) =>
+        item.Plan.Action switch
+        {
+            RatingSyncCellActionKind.WriteEmbedded => (
+                FindCell(item.Row, item.Column.Id)?.File, XmpRatingSource.Embedded),
+            RatingSyncCellActionKind.WriteSidecar or RatingSyncCellActionKind.UpdateExistingSidecarFallback => (
+                FindSidecarCell(item.Row, item.Column.ScopeId)?.File, XmpRatingSource.Sidecar),
+            _ => (null, XmpRatingSource.Sidecar),
+        };
+
+    /// <summary>
+    /// 写入前复核标准来源未被外部替换或改写：数据库标准复核记录修订号与状态取值，
+    /// 文件标准复核修订、当前星级与（修订变化时）照片身份。任何变化都使旧计划失效。
+    /// </summary>
+    private static async Task VerifyStandardSourceAsync(
+        RatingSyncPlan plan,
+        ExecutableItem item,
+        CancellationToken cancellationToken)
+    {
+        string? standardColumnId = plan.Options.StandardColumnId;
+        if (string.IsNullOrEmpty(standardColumnId))
+            throw StorageException.ChangedExternally(item.Row.PrimaryName);
+
+        RatingSyncColumn? standardColumn = null;
+        foreach (var column in plan.Workspace.AllColumns)
+        {
+            if (!string.Equals(column.Id, standardColumnId, StringComparison.Ordinal)) continue;
+            standardColumn = column;
+            break;
+        }
+
+        if (standardColumn is null
+            || !item.Row.Cells.TryGetValue(standardColumnId, out var standardCell))
+        {
+            throw StorageException.ChangedExternally(item.Row.PrimaryName);
+        }
+
+        string name = standardCell.File?.Name ?? item.Row.PrimaryName;
+        if (standardCell.Snapshot.ValueOrNull is null)
+            throw StorageException.ChangedExternally(name);
+
+        switch (standardColumn.Kind)
+        {
+            case RatingSyncColumnKind.Database:
+            {
+                if (string.IsNullOrEmpty(item.Row.AssetId))
+                    throw StorageException.ChangedExternally(name);
+                var current = await PhotoLibraryDatabase
+                    .GetRatingAsync(item.Row.AssetId!, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!MatchesDatabaseCell(standardCell, current))
+                    throw StorageException.ChangedExternally(name);
+                break;
+            }
+
+            case RatingSyncColumnKind.EmbeddedFormat:
+            {
+                var file = standardCell.File ?? throw StorageException.ChangedExternally(name);
+                var properties = await file
+                    .GetBasicPropertiesAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                if (!properties.Exists)
+                    throw StorageException.ChangedExternally(file.Name);
+
+                var current = await RatingSourceReader
+                    .ReadEmbeddedAsync(file, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!SameRatingSnapshot(current, standardCell.Snapshot))
+                    throw StorageException.ChangedExternally(file.Name);
+
+                if (standardCell.Revision is { } expectedRevision
+                    && !RevisionMatches(expectedRevision, properties, file.Profile.RevisionTimeTolerance))
+                {
+                    var probe = await ExifLoader
+                        .LoadIdentityProbeAsync(file, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (probe is null || !IdentityMatchesRow(probe.Value.Identity, item.Row))
+                        throw StorageException.ChangedExternally(file.Name);
+                }
+
+                break;
+            }
+
+            case RatingSyncColumnKind.Protocol:
+            {
+                var file = standardCell.File ?? throw StorageException.ChangedExternally(name);
+                var properties = await file
+                    .GetBasicPropertiesAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                if (!properties.Exists)
+                    throw StorageException.ChangedExternally(file.Name);
+
+                var probe = await ExifLoader
+                    .LoadIdentityProbeAsync(file, cancellationToken)
+                    .ConfigureAwait(false);
+                if (probe is null || !SameRatingSnapshot(probe.Value.Embedded, standardCell.Snapshot))
+                    throw StorageException.ChangedExternally(file.Name);
+                break;
+            }
+
+            case RatingSyncColumnKind.SidecarXmp:
+            {
+                var file = standardCell.File ?? throw StorageException.ChangedExternally(name);
+                var properties = await file
+                    .GetBasicPropertiesAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                if (!properties.Exists)
+                    throw StorageException.ChangedExternally(file.Name);
+
+                var state = await RatingSourceReader
+                    .ReadSidecarAsync(file, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!SameRatingSnapshot(state.Snapshot, standardCell.Snapshot))
+                    throw StorageException.ChangedExternally(file.Name);
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 写入前复核内嵌目标：文件消失按 ObjectGone；修订变化或当前星级与扫描快照不同按外部修改中止，
+    /// 即使策略为“标准覆盖”也不得用过期计划覆盖预览后的新值。
+    /// </summary>
+    private static async Task VerifyEmbeddedTargetAsync(
+        ExecutableItem item,
+        IFileRef file,
+        CancellationToken cancellationToken)
+    {
+        var cell = FindCell(item.Row, item.Column.Id);
+        var properties = await file.GetBasicPropertiesAsync(cancellationToken).ConfigureAwait(false);
+        if (!properties.Exists)
+            throw new StorageException(StorageError.ObjectGone, Strings.Reason.FileNotFound);
+        if (cell?.Revision is { } expectedRevision
+            && !RevisionMatches(expectedRevision, properties, file.Profile.RevisionTimeTolerance))
+        {
+            throw StorageException.ChangedExternally(file.Name);
+        }
+
+        var probe = await XmpRatingReader
+            .ProbeEmbeddedAsync(file, cancellationToken)
+            .ConfigureAwait(false);
+        if (probe.XmpDirectoryCount > 1 || probe.HasExtendedXmp || probe.HasNullMeta)
+        {
+            throw new StorageException(
+                StorageError.Unsupported,
+                Strings.Reason.XmpMultiplePackets);
+        }
+
+        if (cell is { } scanned && !SameRatingSnapshot(probe.Snapshot, scanned.Snapshot))
+            throw StorageException.ChangedExternally(file.Name);
+    }
+
+    /// <summary>写入前复核 sidecar 目标：消失、修订变化或当前星级与扫描快照不同均按外部修改中止。</summary>
+    private static async Task VerifySidecarTargetAsync(
+        ExecutableItem item,
+        IFileRef sidecar,
+        CancellationToken cancellationToken)
+    {
+        var cell = FindSidecarCell(item.Row, item.Column.ScopeId);
+        var properties = await sidecar.GetBasicPropertiesAsync(cancellationToken).ConfigureAwait(false);
+        if (!properties.Exists)
+            throw StorageException.ChangedExternally(sidecar.Name);
+        if (cell?.Revision is { } expectedRevision
+            && !RevisionMatches(expectedRevision, properties, sidecar.Profile.RevisionTimeTolerance))
+        {
+            throw StorageException.ChangedExternally(sidecar.Name);
+        }
+
+        var state = await RatingSourceReader
+            .ReadSidecarAsync(sidecar, cancellationToken)
+            .ConfigureAwait(false);
+        if (cell is { } scanned && !SameRatingSnapshot(state.Snapshot, scanned.Snapshot))
+            throw StorageException.ChangedExternally(sidecar.Name);
+    }
+
+    private static bool MatchesDatabaseCell(RatingSyncCell cell, PhotoRatingRecord? current)
+    {
+        if (cell.DatabaseRevision is { } expectedRevision)
+        {
+            if (current is null || current.Revision != expectedRevision) return false;
+        }
+        else if (current is not null)
+        {
+            return false;
+        }
+
+        return SameRatingSnapshot(ToDatabaseSnapshot(current), cell.Snapshot);
+    }
+
+    private static bool IdentityMatchesRow(PhotoIdentityProbe current, RatingSyncRow row)
+    {
+        if (!current.HasValidCaptureIdentity) return false;
+        var aliases = new List<string>();
+        foreach (var stem in row.ScopeStems.Values)
+        {
+            if (!string.IsNullOrEmpty(stem)) aliases.Add(stem);
+        }
+
+        foreach (var cell in row.Cells.Values)
+        {
+            if (cell.PreferredSidecarStem is { Length: > 0 } stem) aliases.Add(stem);
+        }
+
+        var match = PhotoIdentityMatcher.Match(
+            current,
+            new[] { new PhotoIdentityCandidate(row.RowId, row.Identity, aliases) });
+        return match.Kind is PhotoIdentityMatchKind.ExactUnique
+            or PhotoIdentityMatchKind.FullSignature
+            or PhotoIdentityMatchKind.RenamedExact;
+    }
+
+    private static bool SameRatingSnapshot(XmpRatingSnapshot left, XmpRatingSnapshot right) =>
+        left.State == right.State && left.Value == right.Value;
+
+    private static bool RevisionMatches(
+        StorageRevision expected,
+        StorageItemBasicProperties properties,
+        TimeSpan tolerance)
+    {
+        var current = properties.Revision;
+        if (current is null)
+        {
+            long? size = properties.Size is { } raw ? checked((long)raw) : null;
+            current = new StorageRevision(size, properties.DateModified);
+        }
+
+        return expected.Matches(current.Value, tolerance);
+    }
+
+    private static bool IsSidecarAction(RatingSyncCellActionKind action) => action is
+        RatingSyncCellActionKind.WriteSidecar
+        or RatingSyncCellActionKind.CreateSidecar
+        or RatingSyncCellActionKind.CreateSidecarFallback
+        or RatingSyncCellActionKind.UpdateExistingSidecarFallback;
+
+    /// <summary>防御性授权校验：任何 sidecar 写入都必须对应可写、可见、被显式勾选且非标准的 XMP 目标列。</summary>
+    private static bool IsSidecarTargetAuthorized(RatingSyncPlan plan, string scopeId)
+    {
+        RatingSyncColumn? sidecarColumn = null;
+        foreach (var column in plan.Workspace.AllColumns)
+        {
+            if (column.Kind == RatingSyncColumnKind.SidecarXmp
+                && string.Equals(column.ScopeId, scopeId, StringComparison.Ordinal))
+            {
+                sidecarColumn = column;
+                break;
+            }
+        }
+
+        if (sidecarColumn is null || !sidecarColumn.IsWritable) return false;
+        if (!plan.Options.TargetColumnIds.Contains(sidecarColumn.Id)) return false;
+        if (string.Equals(sidecarColumn.Id, plan.Options.StandardColumnId, StringComparison.Ordinal))
+            return false;
+        foreach (var column in plan.VisibleColumns)
+        {
+            if (string.Equals(column.Id, sidecarColumn.Id, StringComparison.Ordinal)) return true;
+        }
+
+        return false;
+    }
+
+    private static async Task<(IReadOnlyList<string> FileIds, string? FolderId)> CollectAffectedAndInvalidateAsync(
+        RatingSyncPlan plan,
+        ExecutableItem item,
+        IFileRef? extraFile)
+    {
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var cell in item.Row.Cells.Values)
+        {
+            if (!string.Equals(cell.ScopeId, item.Column.ScopeId, StringComparison.Ordinal)) continue;
+            if (cell.File != null) files.Add(cell.File.StorageId.Value);
+        }
+
+        if (extraFile != null) files.Add(extraFile.StorageId.Value);
+
+        foreach (var fileId in files)
+        {
+            try
+            {
+                await IoMetadataCacheDatabase
+                    .InvalidateStorageAsync(fileId, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // 缓存失效属于刷新提示；写盘结果不因缓存数据库不可用而改变。
+            }
+        }
+
+        return (files.ToArray(), ResolveScope(plan, item.Column.ScopeId).Folder?.StorageId.Value);
+    }
+
+    private static async Task<FailureTruth> CollectFailureTruthAsync(
+        RatingSyncPlan plan,
+        ExecutableItem item,
+        IFileRef? touchedFile,
+        XmpRatingSource touchedSourceKind,
+        string? pendingSidecarName,
+        IFolderRef? pendingSidecarFolder,
+        Exception exception,
+        bool touchedDisk)
+    {
+        var affected = new HashSet<string>(StringComparer.Ordinal);
+        IReadOnlyList<IFileRef>? pendingSidecars = null;
+        bool discoveryFailed = false;
+        if (touchedFile is null
+            && pendingSidecarFolder is not null
+            && !string.IsNullOrEmpty(pendingSidecarName))
+        {
+            try
+            {
+                pendingSidecars = await XmpSidecarDiscovery
+                    .FindInFolderAsync(pendingSidecarFolder, pendingSidecarName, CancellationToken.None)
+                    .ConfigureAwait(false);
+                if (pendingSidecars.Count == 1) touchedFile = pendingSidecars[0];
+            }
+            catch (Exception)
+            {
+                discoveryFailed = true;
+            }
+        }
+
+        foreach (var cell in item.Row.Cells.Values)
+        {
+            if (!string.Equals(cell.ScopeId, item.Column.ScopeId, StringComparison.Ordinal)) continue;
+            if (cell.File != null) affected.Add(cell.File.StorageId.Value);
+        }
+
+        if (touchedFile != null) affected.Add(touchedFile.StorageId.Value);
+        if (pendingSidecars is { Count: > 1 })
+        {
+            foreach (var sidecar in pendingSidecars) affected.Add(sidecar.StorageId.Value);
+        }
+
+        XmpRatingSnapshot after;
+        if (touchedFile != null)
+        {
+            after = await ReadActualTruthAsync(touchedFile, touchedSourceKind).ConfigureAwait(false);
+        }
+        else if (pendingSidecars is { Count: > 1 })
+        {
+            after = new XmpRatingSnapshot(
+                XmpRatingState.Conflict,
+                null,
+                XmpRatingSource.Sidecar,
+                XmpSidecarDiscovery.AmbiguousSidecarReason);
+        }
+        else if (touchedSourceKind == XmpRatingSource.Sidecar
+            && pendingSidecarName is not null
+            && pendingSidecarFolder is not null
+            && !discoveryFailed)
+        {
+            // 新建失败且磁盘上确实没有落位的同名 sidecar：真值为缺失。
+            after = XmpRatingSnapshot.Missing(XmpRatingSource.Sidecar);
+        }
+        else if (touchedDisk)
+        {
+            after = XmpRatingSnapshot.Unreadable(
+                touchedSourceKind,
+                Platform.StatusMessages.ReasonFor(exception));
+        }
+        else
+        {
+            after = item.Plan.BeforeSnapshot
+                ?? FindCell(item.Row, item.Column.Id)?.Snapshot
+                ?? XmpRatingSnapshot.Missing(touchedSourceKind);
+        }
+
+        foreach (var fileId in affected)
+        {
+            try
+            {
+                await IoMetadataCacheDatabase
+                    .InvalidateStorageAsync(fileId, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // 失败路径仍以实际磁盘真值报告，缓存失效异常不覆盖原始失败。
+            }
+        }
+
+        return new FailureTruth(
+            after,
+            affected.ToArray(),
+            ResolveScope(plan, item.Column.ScopeId).Folder?.StorageId.Value);
+    }
+
+    private static async Task<XmpRatingSnapshot> ReadActualTruthAsync(
+        IFileRef file,
+        XmpRatingSource kind)
+    {
+        try
+        {
+            if (kind == XmpRatingSource.Sidecar)
+            {
+                var state = await RatingSourceReader
+                    .ReadSidecarAsync(file, CancellationToken.None)
+                    .ConfigureAwait(false);
+                return state.Snapshot;
+            }
+
+            return await RatingSourceReader
+                .ReadEmbeddedAsync(file, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            return XmpRatingSnapshot.Unreadable(
+                kind,
+                Platform.StatusMessages.ReasonFor(exception));
+        }
+    }
+
+    private static async Task<RatingSyncItemOutcome> CreateDatabaseOutcomeAsync(
         ExecutableItem item,
         RatingSyncDatabaseWriteOutcome? result)
     {
         if (result is null) return FailedOutcome(item, Strings.Reason.DatabaseNoResult);
 
-        var after = result.Succeeded
-            ? new XmpRatingSnapshot(
+        XmpRatingSnapshot after;
+        if (result.Succeeded)
+        {
+            after = new XmpRatingSnapshot(
                 item.TargetRating < 0 ? XmpRatingState.Rejected : XmpRatingState.Rated,
                 item.TargetRating,
-                XmpRatingSource.Database)
-            : item.Plan.BeforeSnapshot;
+                XmpRatingSource.Database);
+        }
+        else
+        {
+            after = await ReadDatabaseTruthAsync(item).ConfigureAwait(false);
+        }
+
         return new RatingSyncItemOutcome(
             item.Row.RowId,
             item.Column.Id,
@@ -495,6 +1007,65 @@ public static class RatingSyncExecutor
             result.Error,
             item.Plan.BeforeSnapshot,
             after);
+    }
+
+    private static async Task<RatingSyncItemOutcome> FailedDatabaseOutcomeAsync(
+        ExecutableItem item,
+        Exception exception)
+    {
+        var after = await ReadDatabaseTruthAsync(item).ConfigureAwait(false);
+        return new RatingSyncItemOutcome(
+            item.Row.RowId,
+            item.Column.Id,
+            item.Column.HeaderTitle,
+            item.Plan.Action,
+            Succeeded: false,
+            CreatedSidecar: false,
+            Canceled: false,
+            Error: Platform.StatusMessages.ReasonFor(exception),
+            BeforeSnapshot: item.Plan.BeforeSnapshot,
+            AfterSnapshot: after);
+    }
+
+    private static async Task<XmpRatingSnapshot> ReadDatabaseTruthAsync(ExecutableItem item)
+    {
+        if (string.IsNullOrEmpty(item.Row.AssetId))
+            return XmpRatingSnapshot.Missing(XmpRatingSource.Database);
+        try
+        {
+            var record = await PhotoLibraryDatabase
+                .GetRatingAsync(item.Row.AssetId!, CancellationToken.None)
+                .ConfigureAwait(false);
+            return ToDatabaseSnapshot(record);
+        }
+        catch (Exception exception)
+        {
+            return XmpRatingSnapshot.Unreadable(
+                XmpRatingSource.Database,
+                Platform.StatusMessages.ReasonFor(exception));
+        }
+    }
+
+    private static PhotoRatingState ToDatabaseState(XmpRatingState state) => state switch
+    {
+        XmpRatingState.Rated => PhotoRatingState.Rated,
+        XmpRatingState.Rejected => PhotoRatingState.Rejected,
+        _ => PhotoRatingState.Missing,
+    };
+
+    private static XmpRatingSnapshot ToDatabaseSnapshot(PhotoRatingRecord? rating)
+    {
+        if (rating is null)
+            return new XmpRatingSnapshot(XmpRatingState.Missing, null, XmpRatingSource.Database);
+
+        return rating.State switch
+        {
+            PhotoRatingState.Rated => new XmpRatingSnapshot(
+                XmpRatingState.Rated, rating.Value, XmpRatingSource.Database),
+            PhotoRatingState.Rejected => new XmpRatingSnapshot(
+                XmpRatingState.Rejected, -1, XmpRatingSource.Database),
+            _ => new XmpRatingSnapshot(XmpRatingState.Missing, null, XmpRatingSource.Database),
+        };
     }
 
     private static RatingSyncLogWrite? BuildLog(
@@ -605,6 +1176,11 @@ public static class RatingSyncExecutor
         int TargetRating,
         string TargetKey,
         int Order);
+
+    private readonly record struct FailureTruth(
+        XmpRatingSnapshot After,
+        IReadOnlyList<string> AffectedFileIds,
+        string? FolderId);
 
     private sealed record FileItemResult(
         RatingSyncItemOutcome Outcome,

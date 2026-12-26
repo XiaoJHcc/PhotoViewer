@@ -39,6 +39,7 @@ internal static class PhotoIdentityChecks
         VerifyRenamedMatches(c, rawAReading);
         VerifyUnidentifiable(c, rawAReading, jpegReading, heifReading);
         VerifyEnrich(c, rawAReading);
+        VerifyMultiDotIdentity(c);
         await VerifyImageFileIdentityAsync(c, rawAReading);
     }
 
@@ -49,7 +50,8 @@ internal static class PhotoIdentityChecks
         if (reading is { } value) return value;
 
         c.Fail($"{label} 身份探针", "读取返回 null");
-        return new PhotoIdentityProbeResult(null, new PhotoIdentityProbe(originalStem: fixturePath), default);
+        return new PhotoIdentityProbeResult(
+            null, new PhotoIdentityProbe(originalStem: PhotoIdentityProbe.StemFromFileName(fixturePath)), default);
     }
 
     private static void VerifyProbeFields(
@@ -72,7 +74,7 @@ internal static class PhotoIdentityChecks
         c.Equal("ARW 快门微秒", (long?)2500, rawA.Identity.ExposureUs);
         c.Equal("ARW ISO", (int?)3200, rawA.Identity.Iso);
         c.True("ARW 具备可关联身份", rawA.Identity.HasValidCaptureIdentity);
-        c.True("ARW 有 EXIF 时间才计算 v1 指纹",
+        c.True("ARW 有 EXIF 时间才计算 v2 指纹",
             rawA.Identity.LegacyFingerprint is { Length: 40 } fingerprint &&
             fingerprint.All(char.IsAsciiHexDigitLower));
         c.True("两张 ARW 的拍摄时间不同", rawA.CaptureWallTime != rawB.CaptureWallTime);
@@ -364,7 +366,7 @@ internal static class PhotoIdentityChecks
         c.Equal("反向 Enrich 不覆盖 RAW 真值", rawA.Identity.CaptureSubSec, unchanged.CaptureSubSec);
         c.Equal("反向 Enrich 补齐缺失 UMID", stored.PtpUmid, unchanged.PtpUmid);
 
-        // PTP 无亚秒建档后由本地 RAW 补齐亚秒，LegacyFingerprint 须同步更新为完整 v1 哈希。
+        // PTP 无亚秒建档后由本地 RAW 补齐亚秒，LegacyFingerprint 须同步更新为完整 v2 哈希。
         var ptpNoSubSec = new PhotoIdentityProbe(
             captureWallTime: rawA.Identity.CaptureWallTime,
             originalStem: rawA.Identity.OriginalStem,
@@ -372,8 +374,78 @@ internal static class PhotoIdentityChecks
             cameraModel: rawA.Identity.CameraModel);
         var ptpEnriched = PhotoIdentityProbe.Enrich(ptpNoSubSec, rawA.Identity);
         c.Equal("PTP 补齐亚秒", rawA.Identity.CaptureSubSec, ptpEnriched.CaptureSubSec);
-        c.Equal("PTP 补齐亚秒后 LegacyFingerprint 与 RAW 完整 v1 指纹一致",
+        c.Equal("PTP 补齐亚秒后 LegacyFingerprint 与 RAW 完整 v2 指纹一致",
             rawA.Identity.LegacyFingerprint, ptpEnriched.LegacyFingerprint);
+    }
+
+    private static void VerifyMultiDotIdentity(Checks c)
+    {
+        c.Section("IDEN-01/05 多点文件名与主文件名幂等");
+        c.Equal("多点文件名只剥离一次扩展名", "dsc.001", PhotoIdentityProbe.StemFromFileName("DSC.001.jpg"));
+        c.Equal("多点文件名第二张保持独立", "dsc.002", PhotoIdentityProbe.StemFromFileName("DSC.002.jpg"));
+        c.Equal("带目录路径的多点文件名", "dsc.001", PhotoIdentityProbe.StemFromFileName("C:/dir/DSC.001.ARW"));
+        c.Equal("普通文件名去扩展名", "dsc01234", PhotoIdentityProbe.StemFromFileName("DSC01234.JPG"));
+        c.Equal("无扩展名文件名原样小写", "photo", PhotoIdentityProbe.StemFromFileName("photo"));
+        c.True("空白文件名返回 null", PhotoIdentityProbe.StemFromFileName("   ") is null);
+        c.Equal("同次曝光 RAW+JPEG 多点主文件名一致",
+            PhotoIdentityProbe.StemFromFileName("DSC.001.ARW"),
+            PhotoIdentityProbe.StemFromFileName("DSC.001.JPG"));
+
+        var wall = new DateTime(2026, 8, 4, 10, 20, 30, DateTimeKind.Unspecified);
+        var probe = new PhotoIdentityProbe(
+            captureWallTime: wall,
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.001.jpg"),
+            cameraModel: "ILCE-7CM2");
+        c.Equal("探针保留多点主文件名", "dsc.001", probe.OriginalStem);
+        c.True("多点主文件名样本无强唯一键且无亚秒",
+            !probe.HasStrongUniqueKey && probe.CaptureSubSec is null);
+
+        PhotoIdentityProbe roundTrip = probe;
+        for (int i = 0; i < 5; i++)
+        {
+            roundTrip = new PhotoIdentityProbe(
+                captureWallTime: roundTrip.CaptureWallTime,
+                originalStem: roundTrip.OriginalStem,
+                cameraModel: roundTrip.CameraModel);
+        }
+
+        c.Equal("反复规范化往返幂等不剥离点号后缀", "dsc.001", roundTrip.OriginalStem);
+        c.Equal("Enrich 保留多点主文件名", "dsc.001",
+            PhotoIdentityProbe.Enrich(probe, new PhotoIdentityProbe(
+                captureWallTime: wall,
+                originalStem: PhotoIdentityProbe.StemFromFileName("DSC.001.jpg"),
+                cameraModel: "ILCE-7CM2")).OriginalStem);
+
+        var burstB = new PhotoIdentityProbe(
+            captureWallTime: wall,
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.002.jpg"),
+            cameraModel: "ILCE-7CM2");
+        c.Equal("同秒无亚秒不同多点文件名不匹配",
+            PhotoIdentityMatchKind.NoMatch,
+            PhotoIdentityMatcher.Match(burstB, [new PhotoIdentityCandidate("asset-001", probe)]).Kind);
+
+        var pairJpeg = new PhotoIdentityProbe(
+            captureWallTime: wall,
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.001.JPG"),
+            cameraModel: "ILCE-7CM2");
+        var pairMatch = PhotoIdentityMatcher.Match(pairJpeg, [new PhotoIdentityCandidate("asset-001", probe)]);
+        c.Equal("同名 RAW+JPEG 多点文件按 L2 完整签名命中",
+            PhotoIdentityMatchKind.FullSignature, pairMatch.Kind);
+        c.Equal("同名 RAW+JPEG 命中返回对应资产", "asset-001", pairMatch.Candidate?.AssetId);
+
+        var subSecProbe = new PhotoIdentityProbe(
+            captureWallTime: wall,
+            captureSubSec: "123",
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.001.jpg"),
+            cameraModel: "ILCE-7CM2");
+        var subSecCandidate = new PhotoIdentityProbe(
+            captureWallTime: wall,
+            captureSubSec: "456",
+            originalStem: PhotoIdentityProbe.StemFromFileName("DSC.001.jpg"),
+            cameraModel: "ILCE-7CM2");
+        c.Equal("同秒不同亚秒同多点名不匹配",
+            PhotoIdentityMatchKind.NoMatch,
+            PhotoIdentityMatcher.Match(subSecProbe, [new PhotoIdentityCandidate("asset-002", subSecCandidate)]).Kind);
     }
 
     private static async Task VerifyImageFileIdentityAsync(Checks c, PhotoIdentityProbeResult rawA)

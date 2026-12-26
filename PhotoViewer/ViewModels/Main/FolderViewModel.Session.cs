@@ -20,10 +20,13 @@ namespace PhotoViewer.ViewModels.Main;
 public partial class FolderViewModel
 {
     private FolderLoadSession? _committedSession;
-    private readonly SessionMetadataCache _metadataCache = new();
+    private readonly SessionMetadataCache _emptyMetadataCache = new();
 
-    /// <summary>会话级跨目录元数据缓存（诊断与验收用）。</summary>
-    internal SessionMetadataCache MetadataCache => _metadataCache;
+    /// <summary>
+    /// 当前会话独占的元数据缓存（诊断与验收用）；无已提交会话时回退为空缓存。
+    /// 每次显式打开/刷新创建新会话与新缓存，目录切换 A → B → A 不会复用旧会话的过期元数据。
+    /// </summary>
+    internal SessionMetadataCache MetadataCache => _committedSession?.MetadataCache ?? _emptyMetadataCache;
 
     /// <summary>当前已提交会话的 sidecar 索引；单图或枚举完成前为 null。</summary>
     internal RatingSidecarIndex? CurrentSidecarIndex => _committedSession?.SidecarIndex;
@@ -31,7 +34,12 @@ public partial class FolderViewModel
     /// <summary>在评分写回/刷新前失效指定照片的会话缓存，确保下一次读取看到磁盘真值。</summary>
     internal void InvalidateMetadataCache(IEnumerable<StorageItemId> ids)
     {
-        foreach (var id in ids) _metadataCache.Invalidate(id);
+        var list = ids as IList<StorageItemId> ?? ids.ToList();
+        foreach (var id in list)
+        {
+            _committedSession?.MetadataCache.Invalidate(id);
+            _activeSession?.MetadataCache.Invalidate(id);
+        }
     }
 
     /// <summary>显式刷新时同步失效照片与已知 sidecar 的 io_cache 条目；缓存不可用不影响刷新。</summary>
@@ -143,7 +151,7 @@ public partial class FolderViewModel
             PublishSnapshot(session, files, folder, folder.Name, clearThumbnails: false, retireSuperseded: true);
             _ = session.LoadBackgroundMetadataAsync(
                 files,
-                _metadataCache,
+                session.MetadataCache,
                 CreateMetadataLoadedCallback(session, files));
             SetCurrentFile(ResolveTargetSelection(imageFile), session);
         });
@@ -176,7 +184,7 @@ public partial class FolderViewModel
 
         var session = BeginSession(folder, recovering && isRefresh ? null : preferredFile);
         var stopwatch = Stopwatch.StartNew();
-        Log.LogDebug("[Folder] === BEGIN OpenFolder: " + folder.StorageId.Value);
+        Log.LogDebug("[Folder] === BEGIN OpenFolder (tier={Tier}) ===", folder.Profile.Tier);
 
         // ── 阶段 1:优先显示目标图片（刷新不发布临时快照，但新目标仍先读好评分/来源） ──
         var targetFile = session.EnsureTargetImage();
@@ -285,8 +293,10 @@ public partial class FolderViewModel
             // 新出现的文件用本次枚举对象，已删除的文件自然退出列表。
             var files = snapshot;
             if (isRefresh && !recovering) files = MergeLoadedFiles(session, snapshot, out reused);
-            if (recovering && isRefresh)
-                foreach (var file in files) BitmapLoader.RemoveFromCache(file.File.StorageId.Value);
+
+            // 显式打开/刷新/外部修订重载：按存储身份失效全部尺寸档像素并取消旧代际在途解码，
+            // 必须早于当前图选择与预取启动；冷路径直接跳过，不写代际也不广播。
+            BitmapLoader.InvalidateTrackedStorages(files.Select(file => file.File.StorageId.Value));
 
             // 复用对象重读完整磁盘元数据由本方法在返回前 await；新加入的文件仍走阶段 3 后台首读。
             var backgroundFiles = files;
@@ -320,7 +330,7 @@ public partial class FolderViewModel
 
             _ = session.LoadBackgroundMetadataAsync(
                 backgroundFiles,
-                _metadataCache,
+                session.MetadataCache,
                 CreateMetadataLoadedCallback(session, backgroundFiles),
                 _host.CurrentFile,
                 _host.VisibleWindowAround(_host.CurrentFile));
@@ -393,46 +403,50 @@ public partial class FolderViewModel
 
         var profile = _currentFolder?.Profile ?? (files.Count > 0 ? files[0].File.Profile : StorageProfile.LocalFast);
         int parallelism = Math.Max(1, profile.MetadataParallelism);
-        using var semaphore = new SemaphoreSlim(parallelism);
-        try
+        if (files.Count > 0)
         {
-            var tasks = files.Select(async file =>
+            // 有界工作池：按 parallel 拉取下标，避免大目录一次性创建 1000+ 个异步任务。
+            int index = -1;
+            async Task WorkerAsync()
             {
-                try
+                while (true)
                 {
-                    await semaphore.WaitAsync(token).ConfigureAwait(false);
+                    int next = Interlocked.Increment(ref index);
+                    if (next >= files.Count || !isStillValid() || token.IsCancellationRequested) return;
+                    var file = files[next];
+                    try
+                    {
+                        // Task.Run 包住整个读取：Task.Run 返回的任务在后台完成，UI 线程不做同步解析。
+                        if (await Task.Run(() => file.RefreshMetadataAsync(token), token).ConfigureAwait(false))
+                            ApplySidecarIndex(file, sidecarIndex);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        // 后发打开已接管：旧会话的刷新结果不发布。
+                        return;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
+                    catch (Exception exception)
+                    {
+                        // 单个文件元数据不可读只记录；列表与当前照片保持刷新前状态。
+                        Log.LogWarning(exception, "[Folder] 刷新元数据失败: {FileName} —", file.Name);
+                    }
                 }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
+            }
 
-                try
-                {
-                    if (!isStillValid()) return;
-                    // Task.Run 包住整个读取：Task.Run 返回的任务在后台完成，UI 线程不做同步解析。
-                    if (await Task.Run(() => file.RefreshMetadataAsync(token), token).ConfigureAwait(false))
-                        ApplySidecarIndex(file, sidecarIndex);
-                }
-                catch (OperationCanceledException)
-                {
-                    // 后发打开已接管：旧会话的刷新结果不发布。
-                }
-                catch (Exception exception)
-                {
-                    // 单个文件元数据不可读只记录；列表与当前照片保持刷新前状态。
-                    Log.LogWarning(exception, "[Folder] 刷新元数据失败: {FileName} —", file.Name);
-                }
-                finally
-                {
-                    semaphore.Release();
-                }
-            });
-
-            await Task.WhenAll(tasks).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
+            int workerCount = Math.Min(parallelism, files.Count);
+            var workers = new Task[workerCount];
+            for (int i = 0; i < workers.Length; i++)
+                workers[i] = Task.Run(WorkerAsync);
+            try
+            {
+                await Task.WhenAll(workers).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
 
         if (!isStillValid()) return;

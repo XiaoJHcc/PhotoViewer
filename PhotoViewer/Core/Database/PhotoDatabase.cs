@@ -39,6 +39,14 @@ public static class PhotoDatabase
     private static bool _readOnly;
     private static long _writeGeneration;
 
+    // 内部读租约与清库维护闸：读租约只覆盖门面内短查询，不跨 await 持锁；
+    // 清库经维护闸排空门面内活跃读租约后再操作文件/表，避免并发读取造成删库失败或读到半清理状态。
+    private static readonly object _leaseGate = new();
+    private static int _activeReads;
+    private static bool _maintenancePending;
+    private static TaskCompletionSource? _readsDrainedTcs;
+    private static TaskCompletionSource? _maintenanceDoneTcs;
+
     private static Action? _databaseResetHandlers;
     private static Action<PhotoFeatureWriteNotice>? _featureWrittenHandlers;
 
@@ -68,6 +76,85 @@ public static class PhotoDatabase
     /// <summary>判断捕获的代际是否仍为当前代际；库已重置则返回 false。</summary>
     public static bool IsWriteGenerationCurrent(long generation)
         => Interlocked.Read(ref _writeGeneration) == generation;
+
+    /// <summary>取得门面内部读租约；清库维护进行中时等待维护完成后再继续。</summary>
+    private static async Task EnterReadLeaseAsync()
+    {
+        while (true)
+        {
+            Task waitTask;
+            lock (_leaseGate)
+            {
+                if (!_maintenancePending)
+                {
+                    _activeReads++;
+                    return;
+                }
+
+                _maintenanceDoneTcs ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                waitTask = _maintenanceDoneTcs.Task;
+            }
+
+            await waitTask.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>释放门面内部读租约；最后一个活跃读结束时唤醒等待排空的清库流程。</summary>
+    private static void ExitReadLease()
+    {
+        TaskCompletionSource? drained = null;
+        lock (_leaseGate)
+        {
+            if (_activeReads > 0) _activeReads--;
+            if (_activeReads == 0 && _maintenancePending && _readsDrainedTcs != null)
+            {
+                drained = _readsDrainedTcs;
+                _readsDrainedTcs = null;
+            }
+        }
+
+        drained?.TrySetResult();
+    }
+
+    /// <summary>进入清库维护闸：阻止新读租约进入，并在有界时间内等待活跃读租约排空。</summary>
+    private static async Task EnterMaintenanceAsync()
+    {
+        Task? drainTask = null;
+        lock (_leaseGate)
+        {
+            _maintenancePending = true;
+            if (_activeReads > 0)
+            {
+                _readsDrainedTcs ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                drainTask = _readsDrainedTcs.Task;
+            }
+        }
+
+        if (drainTask is null) return;
+        try
+        {
+            await drainTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            Log.LogWarning("[PhotoDatabase] timed out waiting for active reads to drain before clearing");
+        }
+    }
+
+    /// <summary>退出清库维护闸并唤醒因维护而等待的读请求。</summary>
+    private static void ExitMaintenance()
+    {
+        TaskCompletionSource? done;
+        lock (_leaseGate)
+        {
+            _maintenancePending = false;
+            _readsDrainedTcs = null;
+            done = _maintenanceDoneTcs;
+            _maintenanceDoneTcs = null;
+        }
+
+        done?.TrySetResult();
+    }
 
     /// <summary>默认数据根只读时的写入守卫；显式注入路径不经过进程数据根。</summary>
     private static void EnsureDefaultRootWritable()
@@ -148,12 +235,13 @@ public static class PhotoDatabase
     }
 
     /// <summary>
-    /// 清空特征缓存库(关闭连接 → 删当前 features.db / -wal / -shm → 重新建空库)。
+    /// 清空特征缓存库(推进写入代际 → 排空门面读租约 → 对存活且兼容的库在单次 IMMEDIATE 事务内清空三张特征表
+    /// 并检查 WAL truncate checkpoint 的 busy 结果；仅当 schema 不兼容或库损坏时才清连接池、先删主库再删侧文件后重建)。
     /// 只操作 <see cref="_dbPath"/> 指向的当前特征库，绝不发现或删除 <c>library.db</c> / <c>io_cache.db</c>。
     /// AI 设置页的"清除特征数据库"按钮接通此入口。
     ///
-    /// 写入闸与初始化锁按「先写闸、后初始化锁」的固定顺序获取：推进代际后所有持有旧代际的写入在提交时被丢弃；
-    /// 删库完成后释放两把锁再发布 <see cref="DatabaseReset"/>，订阅方不会在锁内回调。
+    /// 写入闸、维护闸与初始化锁按固定顺序协调：推进代际后所有持有旧代际的写入在提交时被丢弃；
+    /// 清库完成后释放全部锁再发布 <see cref="DatabaseReset"/>，订阅方不会在锁内回调。
     /// 标准版不提供该入口，显式抛出 <see cref="NotSupportedException"/>。
     /// </summary>
     public static Task DeleteDatabaseAsync()
@@ -168,27 +256,114 @@ public static class PhotoDatabase
     }
 
 #if PHOTOVIEWER_DINO
+    /// <summary>最近一次清库是否因 WAL 仍有活跃读者而保留了 WAL（契约自检用于验证忙/闲两条路径）。</summary>
+    internal static bool LastDeleteCheckpointBusyForTest { get; private set; }
+
+    private enum FeatureClearStatus
+    {
+        Cleared,
+        ClearedCheckpointBusy,
+        LockedOrBusy,
+        IncompatibleOrCorrupt,
+    }
+
     private static async Task DeleteDatabaseCoreAsync()
     {
+        // 路径校验必须先于任何文件或 SQLite 操作，避免误删永久资产库或侧文件。
+        ValidateFeatureDatabasePathForClear(_dbPath);
+        LastDeleteCheckpointBusyForTest = false;
+
         await _writeGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            lock (_initLock)
+            // 推进代际后，所有在途且捕获旧代际的写入在提交时被门面丢弃。
+            Interlocked.Increment(ref _writeGeneration);
+            await EnterMaintenanceAsync().ConfigureAwait(false);
+            try
             {
-                Interlocked.Increment(ref _writeGeneration);
-                _initialized = false;
-                _dbPath ??= ResolvePath();
+                lock (_initLock)
+                {
+                    _dbPath ??= ResolvePath();
+                    string dbPath = _dbPath;
+                    ValidateFeatureDatabasePathForClear(dbPath);
 
-                // SQLite 连接池里可能仍持有文件句柄(macOS / Windows 都会因此拒绝删除)
-                SqliteConnection.ClearAllPools();
-                DeleteDbFiles();
-                if (File.Exists(_dbPath) || File.Exists(_dbPath + "-wal") || File.Exists(_dbPath + "-shm"))
-                    throw new IOException("特征库文件仍被占用，清除已中止并保留原库");
+                    if (File.Exists(dbPath))
+                    {
+                        // 存活库一律优先事务清空：绝不先删主库或侧文件，
+                        // 避免 POSIX 上 unlink 被读者持有的 inode 造成库分裂，或误删读者仍需要的 WAL。
+                        var clearStatus = TryClearFeatureTablesLocked();
+                        switch (clearStatus)
+                        {
+                            case FeatureClearStatus.Cleared:
+                                LastDeleteCheckpointBusyForTest = false;
+                                _initialized = true;
+                                break;
 
-                using var conn = OpenConnectionInternal();
-                EnsureWalMode(conn);
-                EnsureSchema(conn);
-                _initialized = true;
+                            case FeatureClearStatus.ClearedCheckpointBusy:
+                                LastDeleteCheckpointBusyForTest = true;
+                                _initialized = true;
+                                break;
+
+                            case FeatureClearStatus.LockedOrBusy:
+                                _initialized = true;
+                                throw new IOException("特征库正被其它写入占用，清除已中止并保留原库");
+
+                            case FeatureClearStatus.IncompatibleOrCorrupt:
+                                // 仅在无法事务清空时才回退到物理重建。
+                                _initialized = false;
+                                SqliteConnection.ClearAllPools();
+
+                                if (File.Exists(dbPath))
+                                {
+                                    try
+                                    {
+                                        File.Delete(dbPath);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Log.LogWarning(ex, "[PhotoDatabase] failed to delete main feature database file");
+                                    }
+                                }
+
+                                if (File.Exists(dbPath))
+                                {
+                                    // 主库仍在时绝不触碰 -wal / -shm，避免破坏仍存活的库。
+                                    throw new IOException("特征库主文件仍被占用，清除已中止并保留原库");
+                                }
+
+                                DeleteFeatureSideFilesAfterMainRemoved(dbPath);
+
+                                using (var conn = OpenConnectionInternal())
+                                {
+                                    EnsureWalMode(conn);
+                                    EnsureSchema(conn);
+                                }
+
+                                _initialized = true;
+                                break;
+
+                            default:
+                                throw new InvalidOperationException("未登记的特征库清除结果");
+                        }
+                    }
+                    else
+                    {
+                        // 主库文件确认不存在，才允许清理孤立的侧文件并按空库重建。
+                        DeleteFeatureSideFilesAfterMainRemoved(dbPath);
+
+                        using (var conn = OpenConnectionInternal())
+                        {
+                            EnsureWalMode(conn);
+                            EnsureSchema(conn);
+                        }
+
+                        _initialized = true;
+                    }
+                }
+            }
+            finally
+            {
+                ExitMaintenance();
             }
         }
         finally
@@ -210,7 +385,199 @@ public static class PhotoDatabase
             }
         }
     }
+
+    /// <summary>
+    /// 在单次 <c>IMMEDIATE</c> 事务内清空 <c>photo_patches</c>、<c>photo_features</c>、<c>photos</c>，
+    /// 再执行 <c>PRAGMA wal_checkpoint(TRUNCATE)</c> 并读取三列结果判断是否仍有活跃读者占用 WAL：
+    /// <c>busy == 0</c> 时尽力 <c>VACUUM</c> 回收物理空间；<c>busy != 0</c> 时保留 WAL 交由后续自动收口。
+    /// 忙锁与损坏/不兼容分别返回对应状态，绝不在存活库上删主文件或侧文件。
+    /// </summary>
+    private static FeatureClearStatus TryClearFeatureTablesLocked()
+    {
+        SqliteConnection? conn = null;
+        bool committed = false;
+        try
+        {
+            conn = OpenConnectionInternal();
+            if (!IsFeatureSchemaCompatible(conn)) return FeatureClearStatus.IncompatibleOrCorrupt;
+
+            using (var tx = conn.BeginTransaction(System.Data.IsolationLevel.Serializable, deferred: false))
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = @"
+                    DELETE FROM photo_patches;
+                    DELETE FROM photo_features;
+                    DELETE FROM photos;";
+                cmd.ExecuteNonQuery();
+                tx.Commit();
+                committed = true;
+            }
+
+            // 已提交后仅尝试回收空间。外部读者仍在使用 WAL 时直接推迟回收。
+            bool checkpointBusy = true;
+            using (var checkpoint = conn.CreateCommand())
+            {
+                checkpoint.CommandText = "PRAGMA busy_timeout=0;";
+                checkpoint.ExecuteNonQuery();
+                checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = checkpoint.ExecuteReader();
+                if (reader.Read())
+                {
+                    checkpointBusy = !reader.IsDBNull(0) && reader.GetInt64(0) != 0;
+                }
+            }
+
+            if (checkpointBusy)
+            {
+                Log.LogWarning("[PhotoDatabase] WAL checkpoint after feature table clear was busy; WAL retained for later checkpoint");
+                return FeatureClearStatus.ClearedCheckpointBusy;
+            }
+
+            using (var vacuum = conn.CreateCommand())
+            {
+                vacuum.CommandText = "VACUUM;";
+                vacuum.ExecuteNonQuery();
+            }
+            using (var checkpoint = conn.CreateCommand())
+            {
+                checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                checkpoint.ExecuteNonQuery();
+            }
+
+            return FeatureClearStatus.Cleared;
+        }
+        catch (Exception ex) when (committed)
+        {
+            // 清空已经生效，仍须通知进程缓存。物理回收失败不构成删库重建的依据。
+            Log.LogWarning(ex, "[PhotoDatabase] space reclamation deferred after clear (code={Code})", ex.HResult);
+            return ex is SqliteException { SqliteErrorCode: 5 or 6 }
+                ? FeatureClearStatus.ClearedCheckpointBusy
+                : FeatureClearStatus.Cleared;
+        }
+        catch (SqliteException ex)
+        {
+            if (ex.SqliteErrorCode is 5 or 6)
+            {
+                Log.LogWarning(ex, "[PhotoDatabase] feature table clear encountered a locked or busy database");
+                return FeatureClearStatus.LockedOrBusy;
+            }
+
+            if (ex.SqliteErrorCode is 11 or 26)
+            {
+                Log.LogWarning(ex, "[PhotoDatabase] feature table clear found an incompatible or corrupt database");
+                return FeatureClearStatus.IncompatibleOrCorrupt;
+            }
+
+            // I/O、只读、空间不足等错误保留原库和真实失败原因。
+            throw;
+        }
+        finally
+        {
+            conn?.Dispose();
+        }
+    }
+
+    /// <summary>校验当前库含三张特征表且 <c>photos</c> 具备最新 schema 所需列，且无遗留旧列。</summary>
+    private static bool IsFeatureSchemaCompatible(SqliteConnection conn)
+    {
+        var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table';";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                if (!reader.IsDBNull(0)) tables.Add(reader.GetString(0));
+            }
+        }
+
+        if (!tables.Contains("photos") ||
+            !tables.Contains("photo_features") ||
+            !tables.Contains("photo_patches"))
+        {
+            return false;
+        }
+
+        var columns = GetColumnNames(conn, "photos");
+        if (columns.Contains("feature_vector") || columns.Contains("heatmap"))
+        {
+            return false;
+        }
+
+        return columns.Contains("fingerprint")
+            && columns.Contains("filename_noext")
+            && columns.Contains("capture_time")
+            && columns.Contains("capture_subsec")
+            && columns.Contains("cv_grid")
+            && columns.Contains("cv_grid_spec")
+            && columns.Contains("cv_image_width")
+            && columns.Contains("cv_image_height")
+            && columns.Contains("focal_length")
+            && columns.Contains("updated_at");
+    }
 #endif
+
+    /// <summary>
+    /// 清除前的路径安全校验：拒绝空路径、目录与无文件名路径，拒绝触碰永久资产库
+    /// <c>library.db</c>、I/O 缓存库 <c>io_cache.db</c> 以及 <c>-wal</c> / <c>-shm</c> / <c>-journal</c> 侧文件。
+    /// </summary>
+    internal static void ValidateFeatureDatabasePathForClear(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new InvalidOperationException("清除特征库拒绝空路径");
+        }
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException)
+        {
+            throw new InvalidOperationException("清除特征库收到非法路径", ex);
+        }
+
+        if (Directory.Exists(fullPath))
+        {
+            throw new InvalidOperationException("清除特征库拒绝目录路径");
+        }
+
+        string fileName = Path.GetFileName(fullPath);
+        if (string.IsNullOrEmpty(fileName))
+        {
+            throw new InvalidOperationException("清除特征库拒绝无文件名路径");
+        }
+
+        if (string.Equals(fileName, "library.db", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fileName, "io_cache.db", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("清除特征库不得触碰永久资产库或 I/O 缓存库");
+        }
+
+        if (fileName.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            fileName.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            fileName.EndsWith("-journal", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("清除特征库拒绝直接操作 SQLite 侧文件");
+        }
+
+        if (PathsEqual(fullPath, AppDataRoot.LibraryDatabasePath) ||
+            PathsEqual(fullPath, AppDataRoot.IoCacheDatabasePath))
+        {
+            throw new InvalidOperationException("清除特征库不得触碰永久资产库或 I/O 缓存库");
+        }
+    }
+
+    private static bool PathsEqual(string normalizedPath, string otherPath)
+    {
+        string normalizedOther = Path.GetFullPath(otherPath);
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(normalizedPath, normalizedOther, comparison);
+    }
 
     /// <summary>
     /// 用户写星级时同步刷新 DB 副本(产品行为以文件为准,DB rating 仅给训练 pipeline 取快照)。
@@ -255,17 +622,25 @@ public static class PhotoDatabase
     {
         Initialize();
         if (_readOnly) return null;
-        await using var conn = OpenConnectionInternal();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            SELECT fingerprint, filename_noext, capture_time, capture_subsec,
-                   rating, cv_grid, cv_grid_spec, cv_computed_at,
-                   cv_image_width, cv_image_height, updated_at
-            FROM photos WHERE fingerprint = $fp LIMIT 1;";
-        cmd.Parameters.AddWithValue("$fp", fingerprint);
-        await using var reader = await cmd.ExecuteReaderAsync();
-        if (!await reader.ReadAsync()) return null;
-        return ReadRecord(reader);
+        await EnterReadLeaseAsync().ConfigureAwait(false);
+        try
+        {
+            await using var conn = OpenConnectionInternal();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT fingerprint, filename_noext, capture_time, capture_subsec,
+                       rating, cv_grid, cv_grid_spec, cv_computed_at,
+                       cv_image_width, cv_image_height, updated_at
+                FROM photos WHERE fingerprint = $fp LIMIT 1;";
+            cmd.Parameters.AddWithValue("$fp", fingerprint);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (!await reader.ReadAsync()) return null;
+            return ReadRecord(reader);
+        }
+        finally
+        {
+            ExitReadLease();
+        }
     }
 
     /// <summary>
@@ -320,15 +695,23 @@ public static class PhotoDatabase
     {
         Initialize();
         if (_readOnly) return null;
-        await using var conn = OpenConnectionInternal();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            SELECT cls_vector FROM photo_features
-            WHERE fingerprint = $fp AND model_id = $m LIMIT 1;";
-        cmd.Parameters.AddWithValue("$fp", fingerprint);
-        cmd.Parameters.AddWithValue("$m", modelId);
-        var result = await cmd.ExecuteScalarAsync();
-        return result is byte[] b ? b : null;
+        await EnterReadLeaseAsync().ConfigureAwait(false);
+        try
+        {
+            await using var conn = OpenConnectionInternal();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT cls_vector FROM photo_features
+                WHERE fingerprint = $fp AND model_id = $m LIMIT 1;";
+            cmd.Parameters.AddWithValue("$fp", fingerprint);
+            cmd.Parameters.AddWithValue("$m", modelId);
+            var result = await cmd.ExecuteScalarAsync();
+            return result is byte[] b ? b : null;
+        }
+        finally
+        {
+            ExitReadLease();
+        }
     }
 
     /// <summary>读取 DINO patch token blob,不命中返回 null。</summary>
@@ -336,15 +719,23 @@ public static class PhotoDatabase
     {
         Initialize();
         if (_readOnly) return null;
-        await using var conn = OpenConnectionInternal();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            SELECT patch_tokens FROM photo_patches
-            WHERE fingerprint = $fp AND model_id = $m LIMIT 1;";
-        cmd.Parameters.AddWithValue("$fp", fingerprint);
-        cmd.Parameters.AddWithValue("$m", modelId);
-        var result = await cmd.ExecuteScalarAsync();
-        return result is byte[] b ? b : null;
+        await EnterReadLeaseAsync().ConfigureAwait(false);
+        try
+        {
+            await using var conn = OpenConnectionInternal();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT patch_tokens FROM photo_patches
+                WHERE fingerprint = $fp AND model_id = $m LIMIT 1;";
+            cmd.Parameters.AddWithValue("$fp", fingerprint);
+            cmd.Parameters.AddWithValue("$m", modelId);
+            var result = await cmd.ExecuteScalarAsync();
+            return result is byte[] b ? b : null;
+        }
+        finally
+        {
+            ExitReadLease();
+        }
     }
 
     /// <summary>
@@ -370,19 +761,27 @@ public static class PhotoDatabase
     {
         Initialize();
         if (_readOnly) return null;
-        await using var conn = OpenConnectionInternal();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            SELECT cv_grid, cv_grid_spec, cv_image_width, cv_image_height
-            FROM photos
-            WHERE fingerprint = $fp LIMIT 1;";
-        cmd.Parameters.AddWithValue("$fp", fingerprint);
-        await using var reader = await cmd.ExecuteReaderAsync();
-        if (!await reader.ReadAsync()) return null;
-        if (reader.IsDBNull(0) || reader.IsDBNull(1)) return null;
-        int w = reader.IsDBNull(2) ? 0 : reader.GetInt32(2);
-        int h = reader.IsDBNull(3) ? 0 : reader.GetInt32(3);
-        return new CvGridRecord((byte[])reader.GetValue(0), reader.GetString(1), w, h);
+        await EnterReadLeaseAsync().ConfigureAwait(false);
+        try
+        {
+            await using var conn = OpenConnectionInternal();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT cv_grid, cv_grid_spec, cv_image_width, cv_image_height
+                FROM photos
+                WHERE fingerprint = $fp LIMIT 1;";
+            cmd.Parameters.AddWithValue("$fp", fingerprint);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (!await reader.ReadAsync()) return null;
+            if (reader.IsDBNull(0) || reader.IsDBNull(1)) return null;
+            int w = reader.IsDBNull(2) ? 0 : reader.GetInt32(2);
+            int h = reader.IsDBNull(3) ? 0 : reader.GetInt32(3);
+            return new CvGridRecord((byte[])reader.GetValue(0), reader.GetString(1), w, h);
+        }
+        finally
+        {
+            ExitReadLease();
+        }
     }
 
     /// <summary>
@@ -652,43 +1051,51 @@ public static class PhotoDatabase
     {
         Initialize();
         if (_readOnly) return new MissingParts(true, true, true);
-        await using var conn = OpenConnectionInternal();
-
-        bool needCv = true;
-        bool needCls = true;
-        bool needPatch = true;
-
-        await using (var cmd = conn.CreateCommand())
+        await EnterReadLeaseAsync().ConfigureAwait(false);
+        try
         {
-            cmd.CommandText = @"
-                SELECT cv_grid_spec
-                FROM photos WHERE fingerprint = $fp LIMIT 1;";
-            cmd.Parameters.AddWithValue("$fp", fingerprint);
-            var spec = await cmd.ExecuteScalarAsync();
-            if (spec is string s && s == cvSpec) needCv = false;
-        }
+            await using var conn = OpenConnectionInternal();
 
-        await using (var cmd = conn.CreateCommand())
+            bool needCv = true;
+            bool needCls = true;
+            bool needPatch = true;
+
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+                    SELECT cv_grid_spec
+                    FROM photos WHERE fingerprint = $fp LIMIT 1;";
+                cmd.Parameters.AddWithValue("$fp", fingerprint);
+                var spec = await cmd.ExecuteScalarAsync();
+                if (spec is string s && s == cvSpec) needCv = false;
+            }
+
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+                    SELECT 1 FROM photo_features
+                    WHERE fingerprint = $fp AND model_id = $m LIMIT 1;";
+                cmd.Parameters.AddWithValue("$fp", fingerprint);
+                cmd.Parameters.AddWithValue("$m", modelId);
+                if (await cmd.ExecuteScalarAsync() != null) needCls = false;
+            }
+
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+                    SELECT 1 FROM photo_patches
+                    WHERE fingerprint = $fp AND model_id = $m LIMIT 1;";
+                cmd.Parameters.AddWithValue("$fp", fingerprint);
+                cmd.Parameters.AddWithValue("$m", modelId);
+                if (await cmd.ExecuteScalarAsync() != null) needPatch = false;
+            }
+
+            return new MissingParts(needCls, needPatch, needCv);
+        }
+        finally
         {
-            cmd.CommandText = @"
-                SELECT 1 FROM photo_features
-                WHERE fingerprint = $fp AND model_id = $m LIMIT 1;";
-            cmd.Parameters.AddWithValue("$fp", fingerprint);
-            cmd.Parameters.AddWithValue("$m", modelId);
-            if (await cmd.ExecuteScalarAsync() != null) needCls = false;
+            ExitReadLease();
         }
-
-        await using (var cmd = conn.CreateCommand())
-        {
-            cmd.CommandText = @"
-                SELECT 1 FROM photo_patches
-                WHERE fingerprint = $fp AND model_id = $m LIMIT 1;";
-            cmd.Parameters.AddWithValue("$fp", fingerprint);
-            cmd.Parameters.AddWithValue("$m", modelId);
-            if (await cmd.ExecuteScalarAsync() != null) needPatch = false;
-        }
-
-        return new MissingParts(needCls, needPatch, needCv);
     }
 
     /// <summary>
@@ -697,6 +1104,13 @@ public static class PhotoDatabase
     /// </summary>
     public static async Task<bool> HasAnyCvGridAsync()
     {
+        if (!_initialized)
+        {
+            // 清库维护期间先等待维护结束，避免在临时未初始化窗口误判为空库。
+            await EnterReadLeaseAsync().ConfigureAwait(false);
+            ExitReadLease();
+        }
+
         if (!_initialized)
         {
             var path = _dbPath ?? AppDataRoot.FeatureDatabasePath;
@@ -716,10 +1130,18 @@ public static class PhotoDatabase
         }
 
         if (_readOnly) return false;
-        await using var conn = OpenConnectionInternal();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT 1 FROM photos WHERE cv_grid IS NOT NULL LIMIT 1;";
-        return await cmd.ExecuteScalarAsync() != null;
+        await EnterReadLeaseAsync().ConfigureAwait(false);
+        try
+        {
+            await using var conn = OpenConnectionInternal();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT 1 FROM photos WHERE cv_grid IS NOT NULL LIMIT 1;";
+            return await cmd.ExecuteScalarAsync() != null;
+        }
+        finally
+        {
+            ExitReadLease();
+        }
     }
 
     /// <summary>返回 photos 主表总行数,诊断用。</summary>
@@ -727,11 +1149,19 @@ public static class PhotoDatabase
     {
         Initialize();
         if (_readOnly) return 0;
-        await using var conn = OpenConnectionInternal();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM photos;";
-        var n = await cmd.ExecuteScalarAsync();
-        return n is long l ? l : Convert.ToInt64(n, CultureInfo.InvariantCulture);
+        await EnterReadLeaseAsync().ConfigureAwait(false);
+        try
+        {
+            await using var conn = OpenConnectionInternal();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(*) FROM photos;";
+            var n = await cmd.ExecuteScalarAsync();
+            return n is long l ? l : Convert.ToInt64(n, CultureInfo.InvariantCulture);
+        }
+        finally
+        {
+            ExitReadLease();
+        }
     }
 
     /// <summary>
@@ -909,15 +1339,33 @@ public static class PhotoDatabase
     private static void DeleteDbFiles()
     {
         if (_dbPath == null) return;
-        foreach (var path in new[] { _dbPath, _dbPath + "-wal", _dbPath + "-shm" })
+        try
+        {
+            if (File.Exists(_dbPath)) File.Delete(_dbPath);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "[PhotoDatabase] failed to delete {Path}", _dbPath);
+        }
+
+        // 主库仍在时绝不清理侧文件，避免破坏仍存活的库或制造库分裂。
+        if (File.Exists(_dbPath)) return;
+
+        DeleteFeatureSideFilesAfterMainRemoved(_dbPath);
+    }
+
+    /// <summary>仅在确认主库不存在后清理孤立的 <c>-wal</c> / <c>-shm</c> 侧文件。</summary>
+    private static void DeleteFeatureSideFilesAfterMainRemoved(string mainPath)
+    {
+        foreach (var sidePath in new[] { mainPath + "-wal", mainPath + "-shm" })
         {
             try
             {
-                if (File.Exists(path)) File.Delete(path);
+                if (File.Exists(sidePath)) File.Delete(sidePath);
             }
             catch (Exception ex)
             {
-                Log.LogWarning(ex, "[PhotoDatabase] failed to delete {Path}", path);
+                Log.LogWarning(ex, "[PhotoDatabase] failed to delete {Path}", sidePath);
             }
         }
     }

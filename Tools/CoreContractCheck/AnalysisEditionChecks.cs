@@ -63,6 +63,9 @@ internal static class AnalysisEditionChecks
             await RunCvDiagnosticChecksAsync(c, directory);
             await RunPresenterChecksAsync(c, directory, counting);
             await RunShakeLocalizationChecksAsync(c, directory);
+#if PHOTOVIEWER_DINO
+            await RunDeleteWithLiveReaderChecksAsync(c);
+#endif
         }
         catch (Exception exception)
         {
@@ -705,6 +708,150 @@ internal static class AnalysisEditionChecks
         }
 #endif
     }
+
+#if PHOTOVIEWER_DINO
+    // ---------------------------------------------------------------
+    // 4) 清库并发安全：活动外部游标占用文件句柄 + 并发读写重叠
+    // ---------------------------------------------------------------
+
+    private static async Task RunDeleteWithLiveReaderChecksAsync(Checks c)
+    {
+        c.Section("DATA-04 清库并发安全（活动游标与并发读写）");
+        string libraryPath = PhotoLibraryDatabase.DatabasePath;
+        byte[] libraryBefore = File.ReadAllBytes(libraryPath);
+
+        var input = new PhotoFingerprintInput
+        {
+            FilenameNoExt = "live-reader-delete",
+            CaptureTime = new DateTime(2026, 4, 5, 12, 34, 56, DateTimeKind.Unspecified),
+            CaptureSubSec = "321",
+        };
+        string fingerprint = PhotoFingerprint.Compute(input);
+        c.True("清库前写入特征行", await PhotoDatabase.WriteIndexedAsync(
+            input, fingerprint, ModelId, [1, 2, 3, 4], CreatePatchBlob(31), null, null,
+            cvImageWidth: 0, cvImageHeight: 0).ConfigureAwait(false));
+
+        long staleGeneration = PhotoDatabase.CaptureWriteGeneration();
+        AnalysisResultCache.PutImmediate("live-reader-reset-cache", new AnalysisResultCache.Entry());
+        ShakeFlagService.TryPutCache(
+            "live-reader-reset-cache", ShakeVerdict.Stationary, ShakeFlagService.CaptureCacheEpoch());
+        DinoFeatureCache.TryPutMemoryCache(
+            "live-reader-reset-cache", [0.5f],
+            staleGeneration, DinoFeatureCache.CaptureCacheEpoch());
+
+        var readExceptions = new System.Collections.Concurrent.ConcurrentBag<Exception>();
+        var readStart = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var readTasks = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+        {
+            await readStart.Task.ConfigureAwait(false);
+            try
+            {
+                for (int i = 0; i < 20; i++)
+                {
+                    await PhotoDatabase.CountAsync().ConfigureAwait(false);
+                    await PhotoDatabase.GetAsync(fingerprint).ConfigureAwait(false);
+                    await PhotoDatabase.ReadFeatureAsync(fingerprint, ModelId).ConfigureAwait(false);
+                }
+            }
+            catch (Exception exception)
+            {
+                readExceptions.Add(exception);
+            }
+        })).ToArray();
+
+        int resetCount = 0;
+        Action onReset = () => Interlocked.Increment(ref resetCount);
+        var staleInput = new PhotoFingerprintInput
+        {
+            FilenameNoExt = "live-reader-stale",
+            CaptureTime = new DateTime(2026, 4, 5, 12, 35, 0, DateTimeKind.Unspecified),
+            CaptureSubSec = "654",
+        };
+        const string staleFingerprint = "live-reader-stale-fingerprint";
+        var staleWriteTask = Task.Run(async () =>
+        {
+            // 等清库推进写入代际后再提交旧代际写入，与清库/并发读重叠。
+            while (PhotoDatabase.IsWriteGenerationCurrent(staleGeneration))
+                await Task.Delay(1).ConfigureAwait(false);
+            return await PhotoDatabase.WriteIndexedAsync(
+                staleInput, staleFingerprint, ModelId, [9], null, null, null,
+                writeGeneration: staleGeneration).ConfigureAwait(false);
+        });
+
+        Exception? deleteError = null;
+        PhotoDatabase.DatabaseReset += onReset;
+        try
+        {
+            await using var external = PhotoDatabase.OpenConnection();
+            await using var command = external.CreateCommand();
+            command.CommandText = "SELECT fingerprint FROM photos LIMIT 1;";
+            await using var reader = await command.ExecuteReaderAsync();
+            c.True("清库前活动外部游标可读", await reader.ReadAsync().ConfigureAwait(false));
+
+            Task deleteTask = PhotoDatabase.DeleteDatabaseAsync();
+            readStart.TrySetResult();
+            try
+            {
+                await deleteTask.ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                deleteError = exception;
+            }
+        }
+        finally
+        {
+            PhotoDatabase.DatabaseReset -= onReset;
+            readStart.TrySetResult();
+        }
+
+        await Task.WhenAll(readTasks).ConfigureAwait(false);
+        bool staleResult;
+        try
+        {
+            staleResult = await staleWriteTask.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            staleResult = true;
+            c.Fail("旧代际写入在时限内返回", "等待超时");
+        }
+
+        c.True("活动游标占用下清库成功且不抛 IOException", deleteError is null, deleteError?.ToString() ?? "");
+        c.True("并发读请求全部成功", readExceptions.IsEmpty,
+            string.Join(" | ", readExceptions.Select(exception => exception.Message)));
+        c.Equal("清库后行数归零", 0L, await PhotoDatabase.CountAsync().ConfigureAwait(false));
+        c.True("清库后 GetAsync 为空", await PhotoDatabase.GetAsync(fingerprint).ConfigureAwait(false) is null);
+        c.True("清库后 ReadFeatureAsync 为空",
+            await PhotoDatabase.ReadFeatureAsync(fingerprint, ModelId).ConfigureAwait(false) is null);
+        c.True("旧代际写入被丢弃", !staleResult);
+        c.True("旧代际写入未落盘", await PhotoDatabase.GetAsync(staleFingerprint).ConfigureAwait(false) is null);
+        c.Equal("旧代际写入后仍为零行", 0L, await PhotoDatabase.CountAsync().ConfigureAwait(false));
+
+        c.True("DatabaseReset 事件已发布", Volatile.Read(ref resetCount) > 0, resetCount.ToString());
+        c.True("清库后分析即时缓存失效",
+            AnalysisResultCache.TryGetImmediate("live-reader-reset-cache") == null);
+        c.True("清库后抖动判定缓存失效",
+            !ShakeFlagService.ContainsCacheForTest("live-reader-reset-cache"));
+        c.True("清库后 DINO 进程缓存失效",
+            !DinoFeatureCache.ContainsMemoryCacheForTest("live-reader-reset-cache"));
+
+        c.Bytes("清库不触碰 library.db", libraryBefore, File.ReadAllBytes(libraryPath));
+
+        long freshGeneration = PhotoDatabase.CaptureWriteGeneration();
+        bool freshWritten = await PhotoDatabase.WriteIndexedAsync(
+            input, fingerprint, ModelId, [7, 8, 9], null, null, null,
+            writeGeneration: freshGeneration).ConfigureAwait(false);
+        c.True("清库后新代际写入成功", freshWritten);
+        c.True("清库后新代际数据可读回",
+            await PhotoDatabase.GetAsync(fingerprint).ConfigureAwait(false) is not null);
+        byte[]? readBack = await PhotoDatabase.ReadFeatureAsync(fingerprint, ModelId).ConfigureAwait(false);
+        c.True("清库后新代际特征向量完整",
+            readBack != null && readBack.AsSpan().SequenceEqual(new byte[] { 7, 8, 9 }),
+            readBack == null ? "null" : string.Join(",", readBack));
+        c.Equal("清库后特征库仅保留新写入一行", 1L, await PhotoDatabase.CountAsync().ConfigureAwait(false));
+    }
+#endif
 
     private static async Task RunShakeLocalizationChecksAsync(Checks c, string root)
     {

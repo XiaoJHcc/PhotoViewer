@@ -43,8 +43,10 @@ internal static class MetadataSessionChecks
             await VerifyContinuousIndexChangeAsync(c, root);
             await VerifyWriteBackIndexGuardAsync(c, root);
             await VerifyNoExifCompletionAsync(c, root);
+            await VerifyExiflessRefreshReusesSidecarIndexAsync(c, root);
             await VerifyThumbnailSingleOpenAsync(c, root);
             await VerifyEstimateDecodedSizeReusesProxyCacheAsync(c, root);
+            await VerifyFolderSwitchMetadataIsolationAsync(c, root);
         }
         finally
         {
@@ -329,6 +331,60 @@ internal static class MetadataSessionChecks
     }
 
     /// <summary>
+    /// 无 EXIF 文件刷新走评分来源回退时复用已捕获的 sidecar 索引：
+    /// 逐个刷新多个文件不得重扫父目录（GetItemsAsync / FindFileAsync 计数为 0），索引 sidecar 仍准确读取。
+    /// </summary>
+    private static async Task VerifyExiflessRefreshReusesSidecarIndexAsync(Checks c, string root)
+    {
+        c.Section("无 EXIF 刷新复用 sidecar 索引");
+        var directory = Path.Combine(root, "exifless-sidecar-index");
+        Directory.CreateDirectory(directory);
+        var index = new RatingSidecarIndex();
+        const int fileCount = 10;
+        var paths = new string[fileCount];
+        for (int i = 0; i < fileCount; i++)
+        {
+            string photoPath = Path.Combine(directory, $"noexif-{i}.jpg");
+            await File.WriteAllTextAsync(photoPath, "readable bytes without metadata");
+            paths[i] = photoPath;
+            if (i % 2 == 0)
+            {
+                string sidecarPath = Path.ChangeExtension(photoPath, ".xmp");
+                await File.WriteAllBytesAsync(sidecarPath, Packet(1 + (i % 5)));
+                c.True($"sidecar 进入索引 {i}", index.Register(new LocalFileRef(sidecarPath)));
+            }
+        }
+
+        var probeExif = await ExifLoader.LoadExifDataAsync(
+            new LocalFileRef(paths[0]), index, throwOnStorageFailure: true, CancellationToken.None);
+        c.True("前置：无 EXIF 图片完整读取返回 null", probeExif == null);
+
+        var countingFolder = new CountingFolderRef(new LocalFolderRef(directory));
+        for (int i = 0; i < fileCount; i++)
+        {
+            var fileRef = new FolderBoundFileRef(new LocalFileRef(paths[i]), countingFolder);
+            var image = new ImageFile(fileRef) { RatingSidecarIndex = index };
+            c.True($"无 EXIF 刷新成功 {i}", await image.RefreshMetadataAsync());
+            c.True($"无 EXIF 刷新完成加载态 {i}", image.IsExifLoaded && !image.IsExifLoading);
+            if (i % 2 == 0)
+            {
+                int expected = 1 + (i % 5);
+                var sidecar = image.RatingSources.SingleOrDefault(source => source.Source == XmpRatingSource.Sidecar);
+                c.True($"索引 sidecar 读取准确 {i}",
+                    sidecar is { Value: { } value } && value == expected);
+                c.Equal($"内嵌与 sidecar 各一来源 {i}", 2, image.RatingSources.Count);
+            }
+            else
+            {
+                c.Equal($"无 sidecar 文件仅内嵌来源 {i}", 1, image.RatingSources.Count);
+            }
+        }
+
+        c.Equal("无 EXIF 刷新不枚举父目录", 0, countingFolder.GetItemsCalls);
+        c.Equal("无 EXIF 刷新不逐文件查找 sidecar", 0, countingFolder.FindFileCalls);
+    }
+
+    /// <summary>
     /// sidecar 索引版本与并发来源变化：旧首读不得覆盖新建 sidecar，过期结果不写回会话缓存。
     /// </summary>
     private static async Task VerifySidecarIndexRaceAsync(Checks c, string root)
@@ -491,6 +547,75 @@ internal static class MetadataSessionChecks
     /// <summary>注入统一缓存的 Proxy 档条目；缓存键与产品解码路径完全一致。</summary>
     private static void InjectCacheItem(IFileRef file, DecodedImage image, ImageSizeClass sizeClass)
         => BitmapLoader.InjectCacheEntryForTest(file.StorageId.Value, sizeClass, image);
+
+    /// <summary>
+    /// A → B → A 目录切换：A 内文件在离开期间被外部改写（保持精确大小与修改时间），
+    /// 返回 A 时新会话独占缓存，全部文件读到新评分而非旧会话缓存。
+    /// </summary>
+    private static async Task VerifyFolderSwitchMetadataIsolationAsync(Checks c, string root)
+    {
+        c.Section("EXIF-01 A→B→A 目录切换不复用旧会话元数据");
+        var directoryA = Path.Combine(root, "session-isolation-a");
+        var directoryB = Path.Combine(root, "session-isolation-b");
+        Directory.CreateDirectory(directoryA);
+        Directory.CreateDirectory(directoryB);
+        string[] names = ["a1.jpg", "a2.jpg", "a3.jpg"];
+        var originalTimes = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+        var originalSizes = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            var path = Path.Combine(directoryA, name);
+            await File.WriteAllBytesAsync(path, Jpeg(3));
+            File.SetLastWriteTimeUtc(path, new DateTime(2024, 3, 4, 5, 6, 7, DateTimeKind.Utc));
+            originalTimes[path] = File.GetLastWriteTimeUtc(path);
+            originalSizes[path] = new FileInfo(path).Length;
+        }
+        await File.WriteAllBytesAsync(Path.Combine(directoryB, "b1.jpg"), Jpeg(1));
+
+        using var main = TestPlatform.CreateMainViewModel();
+        var filter = main.FileVM.FilterBar;
+        await main.FolderVM.OpenFolderAsync(new LocalFolderRef(directoryA));
+        c.True("A 首次打开星级就绪",
+            await WaitForAsync(() => main.FolderVM.AreRatingsLoaded && main.FolderVM.AllFiles.Count == 3
+                && main.FolderVM.AllFiles.All(file => file.Rating == 3)
+                && filter.GetRatingFilterCount("Eq3") == 3, 5000));
+        var firstSessionCache = main.FolderVM.MetadataCache;
+        var firstIds = main.FolderVM.AllFiles.Select(file => file.File.StorageId).ToList();
+        c.True("A 首次打开写入会话缓存", firstIds.All(id => CacheHasEntry(firstSessionCache, id)));
+        c.Equal("A 首次打开三星计数", 3, filter.GetRatingFilterCount("Eq3"));
+
+        await main.FolderVM.OpenFolderAsync(new LocalFolderRef(directoryB));
+        c.True("切换到 B 完成",
+            await WaitForAsync(() => main.FolderVM.AreRatingsLoaded && main.FolderVM.AllFiles.Count == 1, 5000));
+        c.Equal("B 打开读取一星", 1, main.FolderVM.AllFiles.Single().Rating);
+        var secondSessionCache = main.FolderVM.MetadataCache;
+        c.True("目录切换后会话缓存隔离", !ReferenceEquals(firstSessionCache, secondSessionCache));
+        c.True("旧会话缓存随会话销毁清空", !firstIds.Any(id => CacheHasEntry(firstSessionCache, id)));
+
+        foreach (var name in names)
+        {
+            var path = Path.Combine(directoryA, name);
+            await File.WriteAllBytesAsync(path, Jpeg(5));
+            File.SetLastWriteTimeUtc(path, originalTimes[path]);
+            c.True($"{name} 外部改写保持大小与修改时间",
+                new FileInfo(path).Length == originalSizes[path]
+                && File.GetLastWriteTimeUtc(path) == originalTimes[path]);
+        }
+
+        await main.FolderVM.OpenFolderAsync(new LocalFolderRef(directoryA));
+        c.True("返回 A 等待星级就绪并全部读到五星",
+            await WaitForAsync(() => main.FolderVM.AreRatingsLoaded && main.FolderVM.AllFiles.Count == 3
+                && main.FolderVM.AllFiles.All(file => file.Rating == 5)
+                && filter.GetRatingFilterCount("Eq5") == 3 && filter.GetRatingFilterCount("Eq3") == 0, 5000));
+        c.True("返回 A 后所有文件均为五星",
+            main.FolderVM.AllFiles.Select(file => file.Rating).SequenceEqual(new[] { 5, 5, 5 }));
+        c.Equal("返回 A 后五星筛选计数为 3", 3, filter.GetRatingFilterCount("Eq5"));
+        c.Equal("返回 A 后三星筛选计数为 0", 0, filter.GetRatingFilterCount("Eq3"));
+        var thirdSessionCache = main.FolderVM.MetadataCache;
+        c.True("再次打开创建独立会话缓存",
+            !ReferenceEquals(thirdSessionCache, secondSessionCache)
+            && !ReferenceEquals(thirdSessionCache, firstSessionCache));
+    }
 
     private static async Task VerifyMergedReadAsync(Checks c, string root)
     {
@@ -973,6 +1098,62 @@ internal static class MetadataSessionChecks
             => _inner.FindFileAsync(name, cancellationToken);
         public Task<IFileRef> CreateFileAsync(string name, CancellationToken cancellationToken = default)
             => _inner.CreateFileAsync(name, cancellationToken);
+    }
+
+    /// <summary>统计目录枚举与逐文件查找次数的父目录包装，用于断言无 EXIF 刷新不重扫目录。</summary>
+    private sealed class CountingFolderRef(IFolderRef inner) : IFolderRef
+    {
+        private int _getItemsCalls;
+        private int _findFileCalls;
+
+        public int GetItemsCalls => Volatile.Read(ref _getItemsCalls);
+        public int FindFileCalls => Volatile.Read(ref _findFileCalls);
+        public string Name => inner.Name;
+        public Uri Path => inner.Path;
+        public StorageItemId StorageId => inner.StorageId;
+        public StorageCapabilities Capabilities => inner.Capabilities;
+        public StorageProfile Profile => inner.Profile;
+        public string? TryGetLocalPath() => inner.TryGetLocalPath();
+
+        public IAsyncEnumerable<IStorageItemRef> GetItemsAsync(CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _getItemsCalls);
+            return inner.GetItemsAsync(cancellationToken);
+        }
+
+        public Task<IFileRef?> FindFileAsync(string name, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _findFileCalls);
+            return inner.FindFileAsync(name, cancellationToken);
+        }
+
+        public Task<IFileRef> CreateFileAsync(string name, CancellationToken cancellationToken = default)
+            => inner.CreateFileAsync(name, cancellationToken);
+    }
+
+    /// <summary>把父目录查询定向到计数目录包装的文件引用，其余行为委托真实文件。</summary>
+    private sealed class FolderBoundFileRef(IFileRef inner, IFolderRef parent) : IFileRef
+    {
+        public string Name => inner.Name;
+        public Uri Path => inner.Path;
+        public StorageItemId StorageId => inner.StorageId;
+        public StorageCapabilities Capabilities => inner.Capabilities;
+        public StorageProfile Profile => inner.Profile;
+        public string? TryGetLocalPath() => inner.TryGetLocalPath();
+        public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() => inner.TryGetEnumeratedBasicProperties();
+
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
+            => inner.OpenReadAsync(cancellationToken);
+
+        public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default)
+            => inner.GetBasicPropertiesAsync(cancellationToken);
+
+        public Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IFolderRef?>(parent);
+
+        public Task<IStorageRandomAccessSession> OpenRandomAccessAsync(
+            StorageAccessMode mode, CancellationToken cancellationToken = default)
+            => inner.OpenRandomAccessAsync(mode, cancellationToken);
     }
 
     /// <summary>每次开流前触发回调的引用，用于在读取中途推进 sidecar 索引版本。</summary>

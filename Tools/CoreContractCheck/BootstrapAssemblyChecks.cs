@@ -63,6 +63,7 @@ internal static class BootstrapAssemblyChecks
             RunAcceptanceWindowChecks(c);
             SectionLayoutMutation(c);
             SectionLogRolling(c, root);
+            SectionLogRedaction(c, root);
             SectionJsonlSink(c, root);
             RunDecodeSchedulerRestartChecks(c);
             SectionMemoryEvents(c, root);
@@ -283,7 +284,11 @@ internal static class BootstrapAssemblyChecks
             text.Contains("AppBootstrap.SettingsStore", StringComparison.Ordinal));
         c.True("重建复用强类型界面状态存储",
             text.Contains("AppBootstrap.ViewStateStore", StringComparison.Ordinal));
-        c.True("重建路径复用同一打开请求通道", text.Contains("_openRequests ??= new OpenRequestChannel()", StringComparison.Ordinal));
+        c.True("重建路径复用同一进程级打开请求通道",
+            text.Contains("_openRequests ??= new OpenRequestChannel(completeOnCoordinatorDispose: false)",
+                StringComparison.Ordinal));
+        c.True("Activity 退出关闭磁盘写入准入闸", text.Contains("DiskWriteTracker.StopAcceptingNew()", StringComparison.Ordinal));
+        c.True("同进程重进恢复磁盘写入准入闸", text.Contains("DiskWriteTracker.ResumeAccepting()", StringComparison.Ordinal));
         c.True("文件选择器按当前 Activity 重绑", text.Contains("_filePicker?.Rebind(activity)", StringComparison.Ordinal));
     }
 
@@ -432,6 +437,48 @@ internal static class BootstrapAssemblyChecks
                 $"实际 {new FileInfo(huge.CurrentPath).Length} 字节");
         }
 
+        // 热路径缓冲：信息级写入不逐行刷盘，警告级/显式刷盘/释放时立即落盘。
+        var bufferDirectory = Path.Combine(root, "log-buffer");
+        using (var buffered = new RollingLogFile(bufferDirectory, "buffer.log", RollTestFileBytes, RollTestRetainedFiles))
+        {
+            buffered.Write("info-buffered", flushImmediately: false);
+            c.Equal("信息级写入不逐行刷盘", 0L, new FileInfo(buffered.CurrentPath).Length);
+            c.True("缓冲字节计入逻辑大小", buffered.CurrentFileBytes > 0);
+            buffered.Write("warn-immediate", flushImmediately: true);
+            var flushedSize = new FileInfo(buffered.CurrentPath).Length;
+            c.True("警告级写入立即落盘", flushedSize > 0);
+            buffered.Write("info-tail", flushImmediately: false);
+            c.Equal("后续信息级写入继续缓冲", flushedSize, new FileInfo(buffered.CurrentPath).Length);
+            buffered.Flush();
+            c.True("显式刷盘落盘缓冲内容", new FileInfo(buffered.CurrentPath).Length > flushedSize);
+            var bufferedText = string.Join('\n', ReadSharedLines(buffered.CurrentPath));
+            c.True("缓冲与刷盘内容完整",
+                bufferedText.Contains("info-buffered", StringComparison.Ordinal)
+                && bufferedText.Contains("warn-immediate", StringComparison.Ordinal)
+                && bufferedText.Contains("info-tail", StringComparison.Ordinal));
+        }
+
+        var providerDirectory = Path.Combine(root, "log-buffer-provider");
+        using (var provider = new AppLogFileProvider(providerDirectory, "provider.log", RollTestFileBytes, RollTestRetainedFiles))
+        {
+            var logger = provider.CreateLogger("CoreContractCheck.LogBuffer");
+            logger.LogInformation("info-line");
+            c.Equal("文件输出端信息级走缓冲", 0L, new FileInfo(provider.File.CurrentPath).Length);
+            logger.LogWarning("warn-line");
+            var afterWarning = new FileInfo(provider.File.CurrentPath).Length;
+            c.True("文件输出端警告级立即落盘", afterWarning > 0);
+            logger.LogError(new InvalidOperationException("probe"), "error-line");
+            c.True("文件输出端错误级立即落盘", new FileInfo(provider.File.CurrentPath).Length > afterWarning);
+        }
+
+        // 释放时必须冲刷尚未落盘的信息级缓冲。
+        var disposeDirectory = Path.Combine(root, "log-buffer-dispose");
+        var pending = new RollingLogFile(disposeDirectory, "dispose.log", RollTestFileBytes, RollTestRetainedFiles);
+        pending.Write("buffered-until-dispose", flushImmediately: false);
+        c.Equal("释放前未刷盘的信息级写入仍在缓冲", 0L, new FileInfo(pending.CurrentPath).Length);
+        pending.Dispose();
+        c.True("释放时冲刷缓冲日志", new FileInfo(pending.CurrentPath).Length > 0);
+
         // 关闭后不得重开文件。
         var closedDirectory = Path.Combine(root, "log-roll-closed");
         var closed = new RollingLogFile(closedDirectory, "closed.log", RollTestFileBytes, RollTestRetainedFiles);
@@ -453,6 +500,143 @@ internal static class BootstrapAssemblyChecks
             brokenSink.Write("boom");
             brokenSink.Write(new string('y', 500));
         }));
+    }
+
+    private enum LogStage { MetadataLoad }
+
+    private static void SectionLogRedaction(Checks c, string root)
+    {
+        c.Section("ARCH-07 共享派发边界脱敏（文件与平台双输出端）");
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE || PHOTOVIEWER_BENCHMARK
+        const bool expectedDefaultRedaction = false;
+#else
+        const bool expectedDefaultRedaction = true;
+#endif
+        c.Equal("默认脱敏开关随构建构型", expectedDefaultRedaction, AppLog.DefaultRedactUserDetails);
+
+        // 正式 Release 口径：共享派发边界脱敏，文件与平台输出端都不得看到原始路径/文件名/异常明细。
+        var directory = Path.Combine(root, "log-redaction");
+        var fileProvider = new AppLogFileProvider(directory);
+        var platformSink = new CapturingLogProvider();
+        var factory = new AppLogFactory(LogLevel.Information, redactUserDetails: true);
+        c.True("工厂暴露共享脱敏开关", factory.RedactUserDetails);
+        factory.AddProvider(fileProvider);
+        factory.AddProvider(platformSink);
+        var logger = factory.CreateLogger("CoreContractCheck.LogRedaction");
+
+        var innerMissing = new FileNotFoundException(
+            "Missing D:\\Clients\\Bob\\DSC001.ARW", @"D:\Clients\Bob\DSC001.ARW");
+        var outerIo = new IOException("Outer C:\\Users\\Alice\\Wedding\\secret.jpg", innerMissing);
+        var storage = new StorageException(
+            StorageError.ObjectGone, "目标不存在: /Users/carol/Clients/shoot.heic", outerIo);
+
+        logger.LogWarning(
+            storage,
+            "加载失败 stage={Stage} file={FileName} path={Path} tier={Tier} count={Count} elapsedMs={ElapsedMs}",
+            LogStage.MetadataLoad,
+            "secret.jpg",
+            @"C:\Users\Alice\Wedding\secret.jpg",
+            StorageAccessTier.RemovableUsb,
+            42,
+            125);
+
+        var rawWindows = @"D:\Clients\Alice\Portrait_01.jpg";
+        var rawUnix = "/Users/alice/Photos/Client_02.ARW";
+        var rawUri = "content://com.android.externalstorage.documents/document/primary:DCIM/Client_03.jpg";
+        logger.LogError($"打开失败 path1={rawWindows} path2={rawUnix} uri={rawUri}");
+        logger.LogError("打开失败 path1={Path1} path2={Path2} uri={Uri}", rawWindows, rawUnix, rawUri);
+        var customer = "林先生 私人写真";
+        logger.LogWarning($"读取失败 D:\\Photos\\{customer}\\样片 01.RWZ");
+        logger.LogWarning("处理 {Stage} 失败，耗时 {Elapsed:F1}ms", customer, 12.5);
+        var other = new IOException("sensitive");
+        other.Data["pv.error_code"] = customer;
+        logger.LogError(other, "任务失败，重试 {Retries} 次", 3);
+
+        var filePath = fileProvider.File.CurrentPath;
+        factory.Dispose();
+        var fileText = string.Join('\n', ReadSharedLines(filePath));
+        var platformText = string.Join('\n', platformSink.Lines);
+        c.True("文件输出端确实写入记录", fileText.Length > 0);
+        c.True("平台输出端确实收到记录", platformText.Length > 0);
+
+        var forbidden = new[]
+        {
+            "Alice", "Bob", "carol", "Wedding", "Clients", "secret.jpg", "DSC001.ARW",
+            "shoot.heic", "Portrait_01.jpg", "Client_02.ARW", "Client_03.jpg", "D:\\", "/Users/",
+            "林先生", "私人写真", "样片", "01.RWZ",
+        };
+        foreach (var sinkName in new[] { "文件", "平台" })
+        {
+            var text = sinkName == "文件" ? fileText : platformText;
+            foreach (var token in forbidden)
+            {
+                c.True($"{sinkName}输出端不泄露 {token}",
+                    !text.Contains(token, StringComparison.Ordinal),
+                    $"{sinkName}输出端泄露了 {token}");
+            }
+        }
+
+        var preserved = new[]
+        {
+            "Warn", "Error", "CoreContractCheck.LogRedaction",
+            "加载失败", "打开失败", "stage=MetadataLoad", "<redacted>",
+            "tier=RemovableUsb", "count=42", "elapsedMs=125",
+            "StorageException(ObjectGone)", "IOException", "FileNotFoundException",
+            "path1=", "path2=", "uri=",
+            "12.5ms", "重试 3 次",
+        };
+        foreach (var sinkName in new[] { "文件", "平台" })
+        {
+            var text = sinkName == "文件" ? fileText : platformText;
+            foreach (var token in preserved)
+            {
+                c.True($"{sinkName}输出端保留安全诊断信息 {token}",
+                    text.Contains(token, StringComparison.Ordinal),
+                    $"{sinkName}输出端缺少 {token}");
+            }
+        }
+
+        // 显式诊断模式：开放 Debug 并保留完整文件名、路径与原始异常链明细。
+        var diagnosticDirectory = Path.Combine(root, "log-redaction-diagnostic");
+        var diagnosticFileProvider = new AppLogFileProvider(diagnosticDirectory);
+        var diagnosticPlatformSink = new CapturingLogProvider();
+        var diagnosticFactory = new AppLogFactory(LogLevel.Debug, redactUserDetails: false);
+        c.True("显式诊断模式关闭共享脱敏", !diagnosticFactory.RedactUserDetails);
+        diagnosticFactory.AddProvider(diagnosticFileProvider);
+        diagnosticFactory.AddProvider(diagnosticPlatformSink);
+        var diagnosticLogger = diagnosticFactory.CreateLogger("CoreContractCheck.LogRedactionDiagnostic");
+
+        var diagnosticInner = new FileNotFoundException(
+            "Missing D:\\Clients\\Bob\\DSC001.ARW", @"D:\Clients\Bob\DSC001.ARW");
+        var diagnosticOuter = new IOException("Outer C:\\Users\\Alice\\Wedding\\secret.jpg", diagnosticInner);
+        diagnosticLogger.LogDebug(
+            diagnosticOuter,
+            "诊断模式 {FileName} {Path}",
+            "secret.jpg",
+            @"C:\Users\Alice\Wedding\secret.jpg");
+
+        var diagnosticPath = diagnosticFileProvider.File.CurrentPath;
+        diagnosticFactory.Dispose();
+        var diagnosticFileText = string.Join('\n', ReadSharedLines(diagnosticPath));
+        var diagnosticPlatformText = string.Join('\n', diagnosticPlatformSink.Lines);
+
+        var diagnosticExpectations = new[]
+        {
+            "Debug", "CoreContractCheck.LogRedactionDiagnostic", "诊断模式",
+            "secret.jpg", @"C:\Users\Alice\Wedding\secret.jpg",
+            "Outer C:\\Users\\Alice\\Wedding\\secret.jpg",
+            "Missing D:\\Clients\\Bob\\DSC001.ARW",
+        };
+        foreach (var sinkName in new[] { "文件", "平台" })
+        {
+            var text = sinkName == "文件" ? diagnosticFileText : diagnosticPlatformText;
+            foreach (var token in diagnosticExpectations)
+            {
+                c.True($"诊断模式{sinkName}输出端保留完整明细 {token}",
+                    text.Contains(token, StringComparison.Ordinal),
+                    $"诊断模式{sinkName}输出端缺少 {token}");
+            }
+        }
     }
 
     private static void SectionMemoryEvents(Checks c, string root)
@@ -538,11 +722,24 @@ internal static class BootstrapAssemblyChecks
     private static void SectionLogFreeze(Checks c, string root)
     {
         c.Section("ARCH-02 日志输出端的冻结与关闭");
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE || PHOTOVIEWER_BENCHMARK
+        const LogLevel expectedDefaultLevel = LogLevel.Debug;
+#else
+        const LogLevel expectedDefaultLevel = LogLevel.Information;
+#endif
+        c.Equal("默认最低日志级别随构建构型", expectedDefaultLevel, AppLog.DefaultMinimumLevel);
+
         var logPath = Path.Combine(AppDataRoot.LogsDirectory, "app.log");
         var sizeBefore = File.Exists(logPath) ? new FileInfo(logPath).Length : 0;
-        AppLog.For(typeof(BootstrapAssemblyChecks)).LogInformation("assembly gate probe");
+        var logger = AppLog.For(typeof(BootstrapAssemblyChecks));
+        // ARCH-07：Warning 及以上立即刷盘，冻结后旧工厂仍在落盘由此可直接观测。
+        logger.LogWarning("assembly gate probe");
         var sizeAfter = File.Exists(logPath) ? new FileInfo(logPath).Length : 0;
         c.True("冻结后旧工厂仍在落盘", sizeAfter > sizeBefore, $"{sizeBefore} → {sizeAfter}");
+
+        // Information 走缓冲，关闭门面（释放工厂）时必须冲刷到磁盘。
+        const string bufferedProbe = "assembly gate buffered probe";
+        logger.LogInformation(bufferedProbe + " {Sequence}", 1);
 
         var rejected = new TrackingLoggerFactory();
         c.True("冻结后拒绝更换日志工厂", ThrowsInvalidOperation(() => AppLog.Initialize(rejected)));
@@ -551,6 +748,9 @@ internal static class BootstrapAssemblyChecks
 
         AppLog.Shutdown();
         c.True("关闭后门面处于关闭状态", !AppLog.IsInitialized);
+        c.True("关闭时缓冲信息级日志落盘",
+            ReadSharedLines(logPath).Any(line => line.Contains(bufferedProbe, StringComparison.Ordinal)),
+            "关闭后未在 app.log 找到缓冲信息级日志");
         var reopen = new TrackingLoggerFactory();
         c.True("关闭后拒绝重开", ThrowsInvalidOperation(() => AppLog.Initialize(reopen)));
         c.True("重开被拒绝时工厂已释放", reopen.Disposed);
@@ -825,5 +1025,58 @@ internal static class BootstrapAssemblyChecks
         }
 
         public void Dispose() => Disposed = true;
+    }
+
+    /// <summary>
+    /// 模拟 Windows/Apple/Android 平台输出端：按 formatter 文本落行，并在 exception 非空时原样追加异常链。
+    /// </summary>
+    private sealed class CapturingLogProvider : ILoggerProvider
+    {
+        private readonly object _gate = new();
+        private readonly List<string> _lines = new();
+
+        public string[] Lines
+        {
+            get { lock (_gate) return _lines.ToArray(); }
+        }
+
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(categoryName, this);
+
+        public void Dispose()
+        {
+        }
+
+        private void Add(string line)
+        {
+            lock (_gate) _lines.Add(line);
+        }
+
+        private sealed class CapturingLogger : ILogger
+        {
+            private readonly string _category;
+            private readonly CapturingLogProvider _owner;
+
+            public CapturingLogger(string category, CapturingLogProvider owner)
+            {
+                _category = category;
+                _owner = owner;
+            }
+
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                var line = $"{logLevel} {_category}: {formatter(state, exception)}";
+                if (exception != null) line += Environment.NewLine + exception;
+                _owner.Add(line);
+            }
+        }
     }
 }

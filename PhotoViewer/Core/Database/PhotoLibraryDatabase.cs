@@ -336,7 +336,11 @@ public sealed record RatingSyncDatabaseWrite(
     PhotoRatingState TargetState,
     int? TargetValue,
     RatingOriginKind Origin = RatingOriginKind.SyncImport,
-    string? OriginDevice = null);
+    string? OriginDevice = null,
+    int? ExpectedRevision = null,
+    PhotoRatingState? ExpectedState = null,
+    int? ExpectedValue = null,
+    bool CheckExpectedMissing = false);
 
 /// <summary>
 /// 单条数据库写入结果。<see cref="MatchKind"/> 为身份解析路径；显式 <see cref="AssetId"/> 按唯一资产报告。

@@ -81,7 +81,15 @@ public static class AnalysisResultCache
     private const string EnhancedSuffix = "#enhanced";
 
     /// <summary>即时计算缓存(文件路径键,含增强变体);生命周期跟随主图缓存,不走 LRU。</summary>
-    private static readonly Dictionary<string, Entry> _immediate = new(System.StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, Entry> _immediate = new(System.StringComparer.Ordinal);
+
+    /// <summary>即时缓存按基础存储路径的二级索引：按路径失效 O(1)，无需全键扫描。</summary>
+    private static readonly Dictionary<string, HashSet<string>> _immediateByPath = new(System.StringComparer.Ordinal);
+
+    // 跟踪引用的获取/释放必须在 _lock 外执行（BitmapLoader 缓存闸可能同步回调本类），
+    // 用单消费者操作队列保证同一路径的获取/释放顺序且不与 _lock 形成锁序反转。
+    private static readonly Queue<(string Path, bool Acquire)> _trackingOperations = new();
+    private static bool _drainingTrackingOperations;
 
     /// <summary>挂主图缓存失效事件:主图位图(Full 档)被淘汰 / 清空时,同步移除该路径(含增强变体)的即时缓存项。</summary>
     static AnalysisResultCache()
@@ -92,13 +100,75 @@ public static class AnalysisResultCache
         BitmapLoader.CacheStatusChanged += (path, cls, inCache) =>
         {
             if (inCache || cls != ImageSizeClass.Full) return;
+            RemoveImmediateForPath(path);
+        };
+        BitmapLoader.StorageInvalidated += (path, _) => RemoveImmediateForPath(path);
+    }
+
+    /// <summary>即时缓存路径索引条目数（验收断言用）。</summary>
+    internal static int ImmediatePathIndexCountForTest
+    {
+        get { lock (_lock) return _immediateByPath.Count; }
+    }
+
+    /// <summary>从即时缓存键还原基础存储路径：即使文件名自身含 '#' 也按末尾追加后缀定位。</summary>
+    private static string? BasePathOfImmediateKey(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return null;
+        const string dinoMarker = "#dino=";
+        int dinoIndex = key.LastIndexOf(dinoMarker, StringComparison.Ordinal);
+        if (dinoIndex < 0) return key;
+        if (dinoIndex == 0) return null;
+        const string enhancedDinoMarker = "#enhanced#dino=";
+        int enhancedDinoIndex = key.LastIndexOf(enhancedDinoMarker, StringComparison.Ordinal);
+        if (enhancedDinoIndex >= 0
+            && enhancedDinoIndex + EnhancedSuffix.Length == dinoIndex)
+        {
+            return enhancedDinoIndex == 0 ? null : key.Substring(0, enhancedDinoIndex);
+        }
+        return key.Substring(0, dinoIndex);
+    }
+
+    private static bool EnqueueTrackingOperationLocked(string path, bool acquire)
+    {
+        _trackingOperations.Enqueue((path, acquire));
+        if (_drainingTrackingOperations) return false;
+        _drainingTrackingOperations = true;
+        return true;
+    }
+
+    private static void DrainTrackingOperations()
+    {
+        while (true)
+        {
+            (string Path, bool Acquire) operation;
             lock (_lock)
             {
-                var stale = _immediate.Keys.Where(key =>
-                    key.StartsWith(path + "#", StringComparison.OrdinalIgnoreCase)).ToArray();
-                foreach (var key in stale) _immediate.Remove(key);
+                if (_trackingOperations.Count == 0)
+                {
+                    _drainingTrackingOperations = false;
+                    return;
+                }
+                operation = _trackingOperations.Dequeue();
             }
-        };
+            if (operation.Acquire)
+                BitmapLoader.AcquireStorageTracking(operation.Path);
+            else
+                BitmapLoader.ReleaseStorageTracking(operation.Path);
+        }
+    }
+
+    private static void RemoveImmediateForPath(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        bool drain;
+        lock (_lock)
+        {
+            if (!_immediateByPath.Remove(path, out var keys)) return;
+            foreach (var key in keys) _immediate.Remove(key);
+            drain = EnqueueTrackingOperationLocked(path, acquire: false);
+        }
+        if (drain) DrainTrackingOperations();
     }
 
     /// <summary>即时缓存 key 按增强状态与本次实际计算的 DINO/CV 能力区分。</summary>
@@ -125,11 +195,26 @@ public static class AnalysisResultCache
     public static void PutImmediate(string key, Entry entry, long capturedEpoch)
     {
         if (string.IsNullOrEmpty(key) || entry == null) return;
+        bool drain;
         lock (_lock)
         {
             if (_cacheEpoch != capturedEpoch) return;
             _immediate[key] = entry;
+            var basePath = BasePathOfImmediateKey(key);
+            if (basePath == null) return;
+            if (!_immediateByPath.TryGetValue(basePath, out var keys))
+            {
+                keys = new HashSet<string>(StringComparer.Ordinal);
+                _immediateByPath[basePath] = keys;
+                drain = EnqueueTrackingOperationLocked(basePath, acquire: true);
+            }
+            else
+            {
+                drain = false;
+            }
+            keys.Add(key);
         }
+        if (drain) DrainTrackingOperations();
     }
 
     /// <summary>
@@ -192,13 +277,20 @@ public static class AnalysisResultCache
     /// </summary>
     public static void InvalidateAll()
     {
+        bool drain = false;
         lock (_lock)
         {
             _cacheEpoch++;
             _order.Clear();
             _index.Clear();
             _immediate.Clear();
+            foreach (var path in _immediateByPath.Keys)
+            {
+                if (EnqueueTrackingOperationLocked(path, acquire: false)) drain = true;
+            }
+            _immediateByPath.Clear();
         }
+        if (drain) DrainTrackingOperations();
     }
 
     /// <summary>

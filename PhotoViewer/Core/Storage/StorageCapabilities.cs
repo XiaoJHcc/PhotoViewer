@@ -12,6 +12,13 @@ public readonly record struct StorageCapabilities
     public StorageCapability RandomAccessWrite { get; init; }
     public StorageCapability AtomicReplace { get; init; }
     public StorageCapability CreateChild { get; init; }
+
+    /// <summary>
+    /// 显式独立能力：声明目录实现了真实原子新建（同目录临时文件落盘后原子改名落位）。
+    /// 不得由 <see cref="CreateChild"/> 与 <see cref="AtomicReplace"/> 自动推导，未实证时保持 <see cref="StorageCapability.Unknown"/>。
+    /// </summary>
+    public StorageCapability AtomicCreate { get; init; }
+
     public StorageCapability Delete { get; init; }
     public StorageCapability PersistAccess { get; init; }
 
@@ -20,6 +27,7 @@ public readonly record struct StorageCapabilities
         RandomAccessWrite = StorageCapability.Supported,
         AtomicReplace = StorageCapability.Supported,
         CreateChild = StorageCapability.Supported,
+        AtomicCreate = StorageCapability.Supported,
         Delete = StorageCapability.Supported,
         PersistAccess = StorageCapability.Unsupported,
     };

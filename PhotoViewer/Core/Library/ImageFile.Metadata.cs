@@ -69,7 +69,7 @@ public partial class ImageFile
                 if (exif == null)
                 {
                     var (embedded, sources) = await RatingSourceReader.ReadAsync(
-                        File, sidecarIndex: null, throwOnStorageFailure: true, cancellationToken).ConfigureAwait(false);
+                        File, sidecarIndex: index, throwOnStorageFailure: true, cancellationToken).ConfigureAwait(false);
                     exif = new ExifData
                     {
                         FilePath = File.StorageId.Value,
@@ -88,6 +88,7 @@ public partial class ImageFile
             {
                 _modifiedDate = properties.DateModified;
                 _fileSize = properties.Size;
+                SetObservedContentRevision(properties.Revision);
                 _basicPropsLoaded = true;
                 this.RaisePropertyChanged(nameof(ModifiedDate));
                 this.RaisePropertyChanged(nameof(FileSize));

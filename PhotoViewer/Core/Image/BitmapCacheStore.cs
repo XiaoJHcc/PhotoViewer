@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Platform;
+using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Image;
 
@@ -20,14 +21,30 @@ public class BitmapCacheItem
     public DateTime LastAccessTime { get; set; }
     public string FilePath { get; set; }
 
+    /// <summary>
+    /// 入库时观察到的文件内容修订；合成/非磁盘条目为 null，不参与修订兼容性复核。
+    /// </summary>
+    public StorageRevision? ContentRevision { get; set; }
+
+    /// <summary>
+    /// 本应用自写前条目的修订快照：已打开的目录枚举引用仍携带写入前的属性快照，
+    /// 自写后用它仍可命中同一份像素缓存。
+    /// </summary>
+    internal StorageRevision? SelfWriteBaseRevision { get; set; }
+
     /// <summary>尺寸档(缓存键的一维)。</summary>
     public ImageSizeClass SizeClass { get; }
 
-    public BitmapCacheItem(DecodedImage image, string filePath, ImageSizeClass sizeClass = ImageSizeClass.Full)
+    public BitmapCacheItem(
+        DecodedImage image,
+        string filePath,
+        ImageSizeClass sizeClass = ImageSizeClass.Full,
+        StorageRevision? contentRevision = null)
     {
         Image = image;
         FilePath = filePath;
         SizeClass = sizeClass;
+        ContentRevision = contentRevision;
         Size = image.ByteCount;
         LastAccessTime = DateTime.Now;
     }
@@ -59,8 +76,17 @@ internal readonly struct BitmapCacheKey : IEquatable<BitmapCacheKey>
 internal sealed class BitmapCacheStore
 {
     private static readonly ILogger Log = AppLog.For<BitmapCacheStore>();
+    private static readonly ImageSizeClass[] SizeClasses = Enum.GetValues<ImageSizeClass>();
 
     private readonly ConcurrentDictionary<BitmapCacheKey, BitmapCacheItem> _cache = new();
+    // 全局单调递增的像素代际号（从 1 起，永不复用）。
+    private long _nextEpoch;
+    // 当前持有跟踪引用的路径（在途解码、列表缩略图、活动展示会话、即时分析缓存）。
+    // 与 _storageEpochs 的写/回收同由 EvictionGate 保护，读取代际保持无锁快路径。
+    private readonly Dictionary<string, int> _activeTracking = new(StringComparer.Ordinal);
+    // 按存储身份维护像素代际；外部修订/显式刷新推进代际并失效全部尺寸档，
+    // 旧代际在途解码即使晚到也不得回填。仅在仍有活动跟踪或缓存条目时保留，否则安全回收。
+    private readonly ConcurrentDictionary<string, long> _storageEpochs = new(StringComparer.Ordinal);
 
     // 分区计数与字节账随字典变更在同一次 EvictionGate 临界区内更新，读侧 O(1)。
     private int _fullCount;
@@ -76,6 +102,9 @@ internal sealed class BitmapCacheStore
 
     /// <summary>缓存状态变化事件:(路径, 尺寸档, 是否在缓存中)，在 UI 线程派发。</summary>
     internal event Action<string, ImageSizeClass, bool>? CacheStatusChanged;
+
+    /// <summary>存储身份像素代际推进事件:(存储身份, 新代际)；在失效临界区之外同步触发。</summary>
+    internal event Action<string, long>? StorageInvalidated;
 
     internal bool IsEmpty => _cache.IsEmpty;
 
@@ -137,10 +166,216 @@ internal sealed class BitmapCacheStore
     internal bool Contains(string filePath, ImageSizeClass sizeClass)
         => _cache.ContainsKey(new BitmapCacheKey(filePath, sizeClass));
 
+    /// <summary>当前存储身份的像素代际；从未失效为 0。</summary>
+    internal long GetStorageEpoch(string filePath)
+        => _storageEpochs.TryGetValue(filePath, out var epoch) ? epoch : 0;
+
+    /// <summary>当前正在跟踪的路径数（验收断言用）。</summary>
+    internal int TrackedEpochCount
+    {
+        get { lock (EvictionGate) return _storageEpochs.Count; }
+    }
+
+    /// <summary>当前持有活动跟踪引用的路径数（验收断言用）。</summary>
+    internal int ActiveTrackingCount
+    {
+        get { lock (EvictionGate) return _activeTracking.Count; }
+    }
+
+    /// <summary>获取一条存储跟踪引用：持有时该路径的像素代际记录不会被回收。</summary>
+    internal void AcquireTracking(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath)) return;
+        lock (EvictionGate)
+        {
+            _activeTracking[filePath] = _activeTracking.TryGetValue(filePath, out var count) ? count + 1 : 1;
+        }
+    }
+
+    /// <summary>释放一条存储跟踪引用；最后一个引用释放且无缓存条目时安全回收该路径的代际记录。</summary>
+    internal void ReleaseTracking(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath)) return;
+        lock (EvictionGate)
+        {
+            if (!_activeTracking.TryGetValue(filePath, out var count)) return;
+            if (count <= 1)
+            {
+                _activeTracking.Remove(filePath);
+                TryReclaimEpochLocked(filePath);
+            }
+            else
+            {
+                _activeTracking[filePath] = count - 1;
+            }
+        }
+    }
+
+    /// <summary>以 <see cref="IDisposable"/> 生命周期持有一条存储跟踪引用。</summary>
+    internal IDisposable TrackStorage(string filePath)
+    {
+        AcquireTracking(filePath);
+        return new TrackingLease(this, filePath);
+    }
+
+    /// <summary>该路径当前是否有缓存条目或活动跟踪引用（冷路径判定，O(1)）。</summary>
+    internal bool IsTracked(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath)) return false;
+        lock (EvictionGate) return IsTrackedLocked(filePath);
+    }
+
+    private sealed class TrackingLease(BitmapCacheStore store, string filePath) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+                store.ReleaseTracking(filePath);
+        }
+    }
+
+    private bool IsTrackedLocked(string filePath)
+        => _activeTracking.ContainsKey(filePath) || HasAnyCacheEntryLocked(filePath);
+
+    private bool HasAnyCacheEntryLocked(string filePath)
+    {
+        foreach (var sizeClass in SizeClasses)
+        {
+            if (_cache.ContainsKey(new BitmapCacheKey(filePath, sizeClass))) return true;
+        }
+        return false;
+    }
+
+    private void TryReclaimEpochLocked(string filePath)
+    {
+        if (IsTrackedLocked(filePath)) return;
+        _storageEpochs.TryRemove(filePath, out _);
+    }
+
+    /// <summary>是否至少有一个缓存条目记录了内容修订（导出/分析取图前的缓存复核短路）。</summary>
+    internal bool HasRecordedContentRevision(string filePath)
+    {
+        foreach (var sizeClass in SizeClasses)
+        {
+            if (_cache.TryGetValue(new BitmapCacheKey(filePath, sizeClass), out var item)
+                && item.ContentRevision is not null)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>取指定图像实例在缓存条目上记录的修订（PhotoLoadSession 展示修订快照用）。</summary>
+    internal StorageRevision? GetCachedContentRevision(string filePath, DecodedImage image)
+    {
+        foreach (var sizeClass in SizeClasses)
+        {
+            if (_cache.TryGetValue(new BitmapCacheKey(filePath, sizeClass), out var item)
+                && ReferenceEquals(item.Image, image))
+                return item.ContentRevision;
+        }
+        return null;
+    }
+
+    /// <summary>取指定路径各尺寸档缓存条目上记录的去重非空内容修订（热缓存/快速打开修订保护用）。</summary>
+    internal IReadOnlyList<StorageRevision> GetRecordedContentRevisions(string filePath)
+    {
+        List<StorageRevision>? revisions = null;
+        foreach (var sizeClass in SizeClasses)
+        {
+            if (!_cache.TryGetValue(new BitmapCacheKey(filePath, sizeClass), out var item)
+                || item.ContentRevision is not { } revision)
+                continue;
+            if (revisions == null)
+            {
+                revisions = new List<StorageRevision>(SizeClasses.Length) { revision };
+                continue;
+            }
+            bool duplicate = false;
+            foreach (var existing in revisions)
+            {
+                if (existing == revision)
+                {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) revisions.Add(revision);
+        }
+        return revisions ?? (IReadOnlyList<StorageRevision>)Array.Empty<StorageRevision>();
+    }
+
+    /// <summary>推进存储身份像素代际并失效全部尺寸档（Thumb/Proxy/Full）在缓存中的条目。</summary>
+    internal long InvalidateStorage(string filePath)
+    {
+        var removed = new List<(BitmapCacheKey Key, BitmapCacheItem Item)>();
+        long epoch;
+        lock (EvictionGate)
+        {
+            bool hadActiveTracking = _activeTracking.ContainsKey(filePath);
+            bool hadCacheEntry = HasAnyCacheEntryLocked(filePath);
+            if (!hadActiveTracking && !hadCacheEntry)
+            {
+                // 冷路径：不记录代际也不广播，避免目录刷新用未缓存路径撑大全局代际表。
+                return 0;
+            }
+
+            foreach (var sizeClass in SizeClasses)
+            {
+                var key = new BitmapCacheKey(filePath, sizeClass);
+                if (!_cache.TryRemove(key, out var item)) continue;
+                NoteRemoved(item.SizeClass, item.Size);
+                removed.Add((key, item));
+            }
+
+            epoch = Interlocked.Increment(ref _nextEpoch);
+            if (hadActiveTracking)
+            {
+                _storageEpochs[filePath] = epoch;
+            }
+            else
+            {
+                // 仅缓存条目被淘汰且无活动监听方：代际号已用于本次广播，记录本身立即回收。
+                TryReclaimEpochLocked(filePath);
+            }
+        }
+        PublishRemoved(removed);
+        RaiseStorageInvalidated(filePath, epoch);
+        return epoch;
+    }
+
+    /// <summary>
+    /// 本应用自身纯元数据写入后的修订刷新：只更新缓存条目的已观察修订，
+    /// 不推进像素代际、不失效像素缓存（EXIF-05 自写豁免）。
+    /// </summary>
+    internal void RecordSelfMetadataWrite(string filePath, StorageRevision? newRevision)
+    {
+        lock (EvictionGate)
+        {
+            foreach (var sizeClass in Enum.GetValues<ImageSizeClass>())
+            {
+                if (!_cache.TryGetValue(new BitmapCacheKey(filePath, sizeClass), out var item)) continue;
+                item.SelfWriteBaseRevision ??= item.ContentRevision;
+                item.ContentRevision = newRevision;
+            }
+        }
+    }
+
+    /// <summary>条目记录的修订与当前修订是否兼容；任一侧缺失时放行（兼容合成/非磁盘条目）。</summary>
+    internal static bool IsRevisionCompatible(BitmapCacheItem item, StorageRevision? currentRevision, TimeSpan tolerance)
+    {
+        if (item.ContentRevision is not { } recorded || currentRevision is not { } current) return true;
+        if (recorded.Matches(current, tolerance)) return true;
+        return item.SelfWriteBaseRevision is { } selfWriteBase && selfWriteBase.Matches(current, tolerance);
+    }
+
     /// <summary>仅查缓存（不触发解码）;命中更新 LRU 访问时间，不新增租约。</summary>
-    internal DecodedImage? TryGetCached(string filePath, ImageSizeClass sizeClass)
+    internal DecodedImage? TryGetCached(
+        string filePath, ImageSizeClass sizeClass, StorageRevision? currentRevision = null, TimeSpan tolerance = default)
     {
         if (!_cache.TryGetValue(new BitmapCacheKey(filePath, sizeClass), out var item)) return null;
+        if (IsRevisionStale(item, filePath, currentRevision, tolerance)) return null;
         item.UpdateAccessTime();
         return item.Image;
     }
@@ -148,30 +383,48 @@ internal sealed class BitmapCacheStore
     /// <summary>
     /// 代理请求的无副作用复用查询：按代理复用规则只查 Proxy 与 Full 档，不刷新访问时间、不取租约。
     /// </summary>
-    internal bool HasReusableProxy(string filePath, DecodeSizeHint hint, PixelEncoding requiredEncoding)
+    internal bool HasReusableProxy(
+        string filePath, DecodeSizeHint hint, PixelEncoding requiredEncoding,
+        StorageRevision? currentRevision = null, TimeSpan tolerance = default)
     {
         if (hint.ToDecodeTarget().IsFull) return false;
-        if (_cache.TryGetValue(new BitmapCacheKey(filePath, ImageSizeClass.Proxy), out var proxyItem)
-            && Reusable(proxyItem.Image, hint, requiredEncoding))
-            return true;
-        return _cache.TryGetValue(new BitmapCacheKey(filePath, ImageSizeClass.Full), out var fullItem)
-            && Reusable(fullItem.Image, hint, requiredEncoding);
+        if (_cache.TryGetValue(new BitmapCacheKey(filePath, ImageSizeClass.Proxy), out var proxyItem))
+        {
+            if (IsRevisionStale(proxyItem, filePath, currentRevision, tolerance)) return false;
+            if (Reusable(proxyItem.Image, hint, requiredEncoding)) return true;
+        }
+        if (_cache.TryGetValue(new BitmapCacheKey(filePath, ImageSizeClass.Full), out var fullItem))
+        {
+            if (IsRevisionStale(fullItem, filePath, currentRevision, tolerance)) return false;
+            return Reusable(fullItem.Image, hint, requiredEncoding);
+        }
+        return false;
     }
 
     /// <summary>代理请求：先查 Proxy 档，再借同身份的 Full 档（均要求长边足够且保真度不低于本次代理编码）。</summary>
-    internal DecodedImage? TryAcquireProxy(string filePath, DecodeSizeHint hint, PixelEncoding requiredEncoding)
-        => TryAcquireReusable(new BitmapCacheKey(filePath, ImageSizeClass.Proxy), hint, requiredEncoding)
-            ?? TryAcquireReusable(new BitmapCacheKey(filePath, ImageSizeClass.Full), hint, requiredEncoding);
+    internal DecodedImage? TryAcquireProxy(
+        string filePath, DecodeSizeHint hint, PixelEncoding requiredEncoding,
+        StorageRevision? currentRevision = null, TimeSpan tolerance = default)
+        => TryAcquireReusable(
+                new BitmapCacheKey(filePath, ImageSizeClass.Proxy), hint, requiredEncoding, currentRevision, tolerance)
+            ?? TryAcquireReusable(
+                new BitmapCacheKey(filePath, ImageSizeClass.Full), hint, requiredEncoding, currentRevision, tolerance);
 
     /// <summary>Full 请求：先查 Full 档，再借已达源分辨率的代理档产物。</summary>
-    internal DecodedImage? TryAcquireFullFor(string filePath, PixelEncoding requiredEncoding)
-        => TryAcquireFull(filePath) ?? TryAcquireSourceResolutionProxy(filePath, requiredEncoding);
+    internal DecodedImage? TryAcquireFullFor(
+        string filePath, PixelEncoding requiredEncoding,
+        StorageRevision? currentRevision = null, TimeSpan tolerance = default)
+        => TryAcquireFull(filePath, currentRevision, tolerance)
+            ?? TryAcquireSourceResolutionProxy(filePath, requiredEncoding, currentRevision, tolerance);
 
     /// <summary>Full 档直接命中：携调用方租约取出并刷新访问时间。</summary>
-    internal DecodedImage? TryAcquireFull(string filePath)
+    internal DecodedImage? TryAcquireFull(
+        string filePath, StorageRevision? currentRevision = null, TimeSpan tolerance = default)
     {
         var key = new BitmapCacheKey(filePath, ImageSizeClass.Full);
-        if (!_cache.TryGetValue(key, out var item) || !item.Image.TryAcquire()) return null;
+        if (!_cache.TryGetValue(key, out var item)) return null;
+        if (IsRevisionStale(item, filePath, currentRevision, tolerance)) return null;
+        if (!item.Image.TryAcquire()) return null;
         item.UpdateAccessTime();
         return item.Image;
     }
@@ -191,23 +444,56 @@ internal sealed class BitmapCacheStore
     }
 
     /// <summary>条目满足本次代理目标与保真度需求时携租约取出并刷新访问时间，否则返回 null。</summary>
-    private DecodedImage? TryAcquireReusable(BitmapCacheKey key, DecodeSizeHint hint, PixelEncoding requiredEncoding)
+    private DecodedImage? TryAcquireReusable(
+        BitmapCacheKey key, DecodeSizeHint hint, PixelEncoding requiredEncoding,
+        StorageRevision? currentRevision, TimeSpan tolerance)
     {
-        if (!_cache.TryGetValue(key, out var item) || !Reusable(item.Image, hint, requiredEncoding) || !item.Image.TryAcquire())
-            return null;
+        if (!_cache.TryGetValue(key, out var item)) return null;
+        if (IsRevisionStale(item, key.Path, currentRevision, tolerance)) return null;
+        if (!Reusable(item.Image, hint, requiredEncoding) || !item.Image.TryAcquire()) return null;
         item.UpdateAccessTime();
         return item.Image;
     }
 
     /// <summary>Full 请求复用代理档已达源分辨率且编码可用的产物，只借原实例并刷新访问时间。</summary>
-    internal DecodedImage? TryAcquireSourceResolutionProxy(string filePath, PixelEncoding requiredEncoding)
+    internal DecodedImage? TryAcquireSourceResolutionProxy(
+        string filePath, PixelEncoding requiredEncoding,
+        StorageRevision? currentRevision = null, TimeSpan tolerance = default)
     {
         var key = new BitmapCacheKey(filePath, ImageSizeClass.Proxy);
-        if (!_cache.TryGetValue(key, out var item) || !IsSourceResolution(item.Image)
-            || !ReusableAsFull(item.Image.Encoding, requiredEncoding) || !item.Image.TryAcquire())
+        if (!_cache.TryGetValue(key, out var item)) return null;
+        if (IsRevisionStale(item, filePath, currentRevision, tolerance)) return null;
+        if (!IsSourceResolution(item.Image) || !ReusableAsFull(item.Image.Encoding, requiredEncoding)
+            || !item.Image.TryAcquire())
             return null;
         item.UpdateAccessTime();
         return item.Image;
+    }
+
+    /// <summary>条目内容修订与当前修订不兼容时按存储身份失效全部尺寸档并返回 true。</summary>
+    private bool IsRevisionStale(
+        BitmapCacheItem item, string filePath, StorageRevision? currentRevision, TimeSpan tolerance)
+    {
+        if (IsRevisionCompatible(item, currentRevision, tolerance)) return false;
+        InvalidateStorage(filePath);
+        return true;
+    }
+
+    private void RaiseStorageInvalidated(string filePath, long epoch)
+    {
+        var handler = StorageInvalidated;
+        if (handler == null) return;
+        foreach (var target in handler.GetInvocationList())
+        {
+            try
+            {
+                ((Action<string, long>)target)(filePath, epoch);
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning(ex, "StorageInvalidated subscriber failed");
+            }
+        }
     }
 
     /// <summary>
@@ -215,53 +501,71 @@ internal sealed class BitmapCacheStore
     /// 返回的实例可能仍是缓存持有的那份（调用方按展示链路口径再取调用方租约），<paramref name="inserted"/>
     /// 为 false 表示本次产物未入库（不发布新增事件、不触发后续清理）。
     /// </summary>
-    internal DecodedImage StoreProxy(string filePath, DecodedImage image, out bool inserted)
+    internal DecodedImage StoreProxy(
+        string filePath, DecodedImage image, out bool inserted,
+        long? expectedEpoch = null, StorageRevision? contentRevision = null)
     {
         var key = new BitmapCacheKey(filePath, ImageSizeClass.Proxy);
-        var replacement = new BitmapCacheItem(image, filePath, ImageSizeClass.Proxy);
+        var replacement = new BitmapCacheItem(image, filePath, ImageSizeClass.Proxy, contentRevision);
         bool added = true;
+        bool staleEpoch = false;
         DecodedImage result = image;
         BitmapCacheItem? replaced = null;
         lock (EvictionGate)
         {
-            while (true)
+            if (expectedEpoch.HasValue && GetStorageEpoch(filePath) != expectedEpoch.Value)
             {
-                if (_cache.TryGetValue(key, out var old))
+                added = false;
+                staleEpoch = true;
+            }
+            else
+            {
+                while (true)
                 {
-                    // 同路径不同目标尺寸/编码可并发：小的或低保真度的代理不得降级已有产物，也不能覆盖时遗失缓存租约。
-                    if (!Supersedes(image, old.Image))
+                    if (_cache.TryGetValue(key, out var old))
                     {
-                        added = false;
-                        result = old.Image;
+                        // 同路径不同目标尺寸/编码可并发：小的或低保真度的代理不得降级已有产物，也不能覆盖时遗失缓存租约。
+                        if (!Supersedes(image, old.Image))
+                        {
+                            added = false;
+                            result = old.Image;
+                            break;
+                        }
+                        if (!_cache.TryUpdate(key, replacement, old)) continue;
+                        NoteReplaced(old.SizeClass, old.Size, replacement.Size);
+                        replaced = old;
                         break;
                     }
-                    if (!_cache.TryUpdate(key, replacement, old)) continue;
-                    NoteReplaced(old.SizeClass, old.Size, replacement.Size);
-                    replaced = old;
-                    break;
-                }
-                if (_cache.TryAdd(key, replacement))
-                {
-                    NoteAdded(replacement.SizeClass, replacement.Size);
-                    break;
+                    if (_cache.TryAdd(key, replacement))
+                    {
+                        NoteAdded(replacement.SizeClass, replacement.Size);
+                        break;
+                    }
                 }
             }
         }
         if (!added) image.Release();
         replaced?.Image.Release();
-        inserted = added;
-        if (added) PublishAdded(filePath, ImageSizeClass.Proxy);
+        inserted = added && !staleEpoch;
+        if (inserted) PublishAdded(filePath, ImageSizeClass.Proxy);
         return result;
     }
 
-    /// <summary>写入 Full 档：同键若有并发收尾的旧条目则原子替换并归还旧条目的缓存租约。</summary>
-    internal void StoreFull(string filePath, DecodedImage image)
+    /// <summary>写入 Full 档：同键若有并发收尾的旧条目则原子替换并归还旧条目的缓存租约；旧代际产物不入库。</summary>
+    internal bool StoreFull(
+        string filePath, DecodedImage image,
+        long? expectedEpoch = null, StorageRevision? contentRevision = null)
     {
         var key = new BitmapCacheKey(filePath, ImageSizeClass.Full);
-        var replacement = new BitmapCacheItem(image, filePath, ImageSizeClass.Full);
+        var replacement = new BitmapCacheItem(image, filePath, ImageSizeClass.Full, contentRevision);
         BitmapCacheItem? replaced = null;
         lock (EvictionGate)
         {
+            if (expectedEpoch.HasValue && GetStorageEpoch(filePath) != expectedEpoch.Value)
+            {
+                image.Release();
+                return false;
+            }
             while (true)
             {
                 if (_cache.TryGetValue(key, out var old))
@@ -280,16 +584,24 @@ internal sealed class BitmapCacheStore
         }
         replaced?.Image.Release();
         PublishAdded(filePath, ImageSizeClass.Full);
+        return true;
     }
 
-    /// <summary>写入缩略图分区（原子替换同键旧条目，旧条目的缓存租约恰好归还一次）。</summary>
-    internal void StoreThumbnail(string filePath, DecodedImage image)
+    /// <summary>写入缩略图分区（原子替换同键旧条目，旧条目的缓存租约恰好归还一次）；旧代际产物不入库。</summary>
+    internal bool StoreThumbnail(
+        string filePath, DecodedImage image,
+        long? expectedEpoch = null, StorageRevision? contentRevision = null)
     {
         var key = new BitmapCacheKey(filePath, ImageSizeClass.Thumb);
-        var replacement = new BitmapCacheItem(image, filePath, ImageSizeClass.Thumb);
+        var replacement = new BitmapCacheItem(image, filePath, ImageSizeClass.Thumb, contentRevision);
         BitmapCacheItem? replaced = null;
         lock (EvictionGate)
         {
+            if (expectedEpoch.HasValue && GetStorageEpoch(filePath) != expectedEpoch.Value)
+            {
+                image.Release();
+                return false;
+            }
             while (true)
             {
                 if (_cache.TryGetValue(key, out var old))
@@ -308,6 +620,7 @@ internal sealed class BitmapCacheStore
         }
         replaced?.Image.Release();
         PublishAdded(filePath, ImageSizeClass.Thumb);
+        return true;
     }
 
     /// <summary>移除指定路径某一档的缓存项(不存在则空操作)。</summary>
@@ -348,6 +661,7 @@ internal sealed class BitmapCacheStore
         {
             if (!_cache.TryRemove(key, out item!)) return false;
             NoteRemoved(item.SizeClass, item.Size);
+            TryReclaimEpochLocked(key.Path);
             return true;
         }
     }

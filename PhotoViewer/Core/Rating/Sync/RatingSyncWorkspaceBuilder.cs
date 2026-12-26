@@ -53,7 +53,7 @@ public static class RatingSyncWorkspaceBuilder
 
         int totalFiles = scans.Sum(scan => scan.Photos.Count);
         int completedFiles = 0;
-        var sidecarSnapshots = new ConcurrentDictionary<string, XmpRatingSnapshot>(StringComparer.Ordinal);
+        var sidecarSnapshots = new ConcurrentDictionary<string, SidecarScanResult>(StringComparer.Ordinal);
         foreach (var scan in scans)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -73,8 +73,9 @@ public static class RatingSyncWorkspaceBuilder
                     },
                     async (sidecar, token) =>
                     {
+                        var revision = await TryReadRevisionAsync(sidecar, token).ConfigureAwait(false);
                         var state = await RatingSourceReader.ReadSidecarAsync(sidecar, token).ConfigureAwait(false);
-                        sidecarSnapshots[sidecar.StorageId.Value] = state.Snapshot;
+                        sidecarSnapshots[sidecar.StorageId.Value] = new SidecarScanResult(state.Snapshot, revision);
                     })
                 .ConfigureAwait(false);
 
@@ -151,7 +152,8 @@ public static class RatingSyncWorkspaceBuilder
                     HasCanonicalXmpPacket: false,
                     NoEmbeddedXmpPacket: false,
                     IsWritable: true,
-                    DiagnosticDetail: null),
+                    DiagnosticDetail: null,
+                    DatabaseRevision: entry.Rating?.Revision),
             };
             rows.Add(new RatingSyncRow(
                 "asset:" + asset.AssetId,
@@ -295,6 +297,7 @@ public static class RatingSyncWorkspaceBuilder
         IFileRef file,
         CancellationToken cancellationToken)
     {
+        var revision = await TryReadRevisionAsync(file, cancellationToken).ConfigureAwait(false);
         PhotoIdentityProbe identity;
         XmpRatingSnapshot embedded;
         var result = await ExifLoader.LoadIdentityProbeAsync(file, cancellationToken).ConfigureAwait(false);
@@ -305,7 +308,7 @@ public static class RatingSyncWorkspaceBuilder
         }
         else
         {
-            identity = new PhotoIdentityProbe(originalStem: file.Name);
+            identity = new PhotoIdentityProbe(originalStem: PhotoIdentityProbe.StemFromFileName(file.Name));
             embedded = XmpRatingSnapshot.Unreadable(XmpRatingSource.Embedded, Strings.Reason.DatabaseMetadataReadFailed);
         }
 
@@ -343,7 +346,32 @@ public static class RatingSyncWorkspaceBuilder
             hasCanonicalPacket,
             noEmbeddedXmpPacket,
             diagnostic,
-            dbMatch);
+            dbMatch,
+            revision);
+    }
+
+    /// <summary>
+    /// 扫描期修订快照：优先消费目录枚举携带的属性快照，否则只读查询一次基本属性；
+    /// 读取失败按无修订记录（不阻断扫描，执行前仍会复核实际磁盘真值）。
+    /// </summary>
+    private static async Task<StorageRevision?> TryReadRevisionAsync(
+        IFileRef file,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var properties = file.TryGetEnumeratedBasicProperties()
+                ?? await file.GetBasicPropertiesAsync(cancellationToken).ConfigureAwait(false);
+            return properties.Exists ? properties.Revision : null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static IReadOnlyList<RowBucket> BuildBuckets(IReadOnlyList<FolderScan> scans)
@@ -564,8 +592,9 @@ public static class RatingSyncWorkspaceBuilder
             }
 
             bool sidecarWritable = !protocolSource
-                && (scan.Folder.Capabilities.RandomAccessWrite != StorageCapability.Unsupported
-                    || scan.Folder.Capabilities.CreateChild != StorageCapability.Unsupported);
+                && (scan.Folder.Capabilities.AtomicCreate == StorageCapability.Supported
+                    || scan.SidecarFiles.Any(file =>
+                        file.Capabilities.RandomAccessWrite != StorageCapability.Unsupported));
             columns.Add(new RatingSyncColumn(
                 SidecarColumnId(scan.Scope.Id),
                 scan.Scope.Id,
@@ -586,7 +615,7 @@ public static class RatingSyncWorkspaceBuilder
         IReadOnlyList<RatingSyncColumn> columns,
         IReadOnlyDictionary<string, RatingSyncColumn> columnsById,
         IReadOnlyDictionary<string, PhotoRatingRecord> ratings,
-        IReadOnlyDictionary<string, XmpRatingSnapshot> sidecarSnapshots)
+        IReadOnlyDictionary<string, SidecarScanResult> sidecarSnapshots)
     {
         var scansByScope = scans.ToDictionary(scan => scan.Scope.Id, StringComparer.Ordinal);
         var databaseColumn = columns[0];
@@ -611,7 +640,8 @@ public static class RatingSyncWorkspaceBuilder
                 HasCanonicalXmpPacket: false,
                 NoEmbeddedXmpPacket: false,
                 IsWritable: true,
-                DiagnosticDetail: null);
+                DiagnosticDetail: null,
+                DatabaseRevision: rating?.Revision);
 
             foreach (var group in bucket.Files.GroupBy(file => file.Scope.Id, StringComparer.Ordinal))
             {
@@ -636,17 +666,45 @@ public static class RatingSyncWorkspaceBuilder
                         HasCanonicalXmpPacket: probe.HasCanonicalXmpPacket,
                         NoEmbeddedXmpPacket: probe.NoEmbeddedXmpPacket,
                         IsWritable: column.IsWritable,
-                        DiagnosticDetail: probe.Diagnostic);
+                        DiagnosticDetail: probe.Diagnostic,
+                        Revision: probe.Revision);
                 }
 
                 string sidecarColumnId = SidecarColumnId(group.Key);
                 if (!columnsById.TryGetValue(sidecarColumnId, out var sidecarColumn)) continue;
-                var sidecarFile = scan.Sidecars.Find(first.File.Name);
+                var sidecarCandidates = scan.Sidecars.FindAll(first.File.Name);
+                if (sidecarCandidates.Count > 1)
+                {
+                    // 同一主文件名存在多个无法唯一归属的 sidecar（如 .xmp 与 .XMP）：
+                    // 整格标记冲突且不可写，规划器与执行器都不能猜测挑选其中一个写入。
+                    cells[sidecarColumn.Id] = new RatingSyncCell(
+                        sidecarColumn.Id,
+                        group.Key,
+                        RatingSyncColumnKind.SidecarXmp,
+                        Exists: true,
+                        File: null,
+                        Folder: scan.Scope.Folder,
+                        PreferredSidecarStem: first.Stem,
+                        Snapshot: new XmpRatingSnapshot(
+                            XmpRatingState.Conflict,
+                            null,
+                            XmpRatingSource.Sidecar,
+                            XmpSidecarDiscovery.AmbiguousSidecarReason),
+                        HasCanonicalXmpPacket: true,
+                        NoEmbeddedXmpPacket: false,
+                        IsWritable: false,
+                        DiagnosticDetail: XmpSidecarDiscovery.AmbiguousSidecarReason);
+                    continue;
+                }
+
+                var sidecarFile = sidecarCandidates.Count == 1 ? sidecarCandidates[0] : null;
                 XmpRatingSnapshot sidecarSnapshot;
+                StorageRevision? sidecarRevision = null;
                 if (sidecarFile != null
                     && sidecarSnapshots.TryGetValue(sidecarFile.StorageId.Value, out var snapshot))
                 {
-                    sidecarSnapshot = snapshot;
+                    sidecarSnapshot = snapshot.Snapshot;
+                    sidecarRevision = snapshot.Revision;
                 }
                 else
                 {
@@ -669,7 +727,8 @@ public static class RatingSyncWorkspaceBuilder
                     HasCanonicalXmpPacket: sidecarFile != null,
                     NoEmbeddedXmpPacket: false,
                     IsWritable: sidecarColumn.IsWritable,
-                    DiagnosticDetail: sidecarSnapshot.Error);
+                    DiagnosticDetail: sidecarSnapshot.Error,
+                    Revision: sidecarRevision);
             }
 
             rows.Add(new RatingSyncRow(
@@ -769,7 +828,10 @@ public static class RatingSyncWorkspaceBuilder
         bool HasCanonicalXmpPacket,
         bool NoEmbeddedXmpPacket,
         string? Diagnostic,
-        PhotoIdentityMatch DbMatch);
+        PhotoIdentityMatch DbMatch,
+        StorageRevision? Revision = null);
+
+    private readonly record struct SidecarScanResult(XmpRatingSnapshot Snapshot, StorageRevision? Revision);
 
     /// <summary>
     /// 身份候选倒排索引：按 <see cref="PhotoIdentityMatcher"/> 的 L1/L2/L3 必要条件登记，

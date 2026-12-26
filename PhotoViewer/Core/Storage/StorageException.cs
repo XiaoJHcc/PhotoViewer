@@ -18,7 +18,11 @@ public enum StorageError
 public sealed class StorageException : IOException
 {
     public StorageException(StorageError error, string message, Exception? innerException = null)
-        : base(message, innerException) => Error = error;
+        : base(message, innerException)
+    {
+        Error = error;
+        Data["pv.error_code"] = error;
+    }
 
     public StorageError Error { get; }
 

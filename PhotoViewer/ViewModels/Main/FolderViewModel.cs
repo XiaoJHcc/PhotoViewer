@@ -115,7 +115,6 @@ public partial class FolderViewModel : ReactiveObject, IDisposable, IFolderSourc
         _activeSession = null;
         foreach (var session in _liveSessions.ToList()) session.Dispose();
         _liveSessions.Clear();
-        _metadataCache.Clear();
     }
 
     ////////////////
@@ -401,7 +400,9 @@ public partial class FolderViewModel : ReactiveObject, IDisposable, IFolderSourc
         var merged = new List<ImageFile>(workFiles.Count);
         foreach (var file in _allFiles)
         {
-            if (!incoming.Remove(file.File.StorageId, out _)) continue;
+            if (!incoming.Remove(file.File.StorageId, out var replacement)) continue;
+            // 复用旧对象但换上本次枚举的引用：新修订快照/SAF 投影不能因复用而被丢弃。
+            file.UpdateFileReference(replacement.File);
             file.RatingSidecarIndex = session.SidecarIndex;
             merged.Add(file);
             reused.Add(file);

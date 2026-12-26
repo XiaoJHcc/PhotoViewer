@@ -7,11 +7,17 @@ using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Identity;
+using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Core.Database;
 
 public static partial class PhotoLibraryDatabase
 {
+    private const string ClosingRejectedMessage = "应用正在关闭，已拒绝新的星级库写入";
+
+    /// <summary>契约自检同步点：批量同步事务已进入写盘区间、提交前触发；生产为 null。</summary>
+    internal static Func<Task>? SyncBatchWriteEnteredForTest { get; set; }
+
     /// <summary>
     /// 读取本地星级记录；返回 null 表示该资产从未入库星级（未入库态），
     /// <see cref="PhotoRatingState.Missing"/> 表示用户显式清除过。
@@ -104,6 +110,8 @@ public static partial class PhotoLibraryDatabase
         ValidateRating(beforeState, beforeValue);
         ValidateRating(afterState, afterValue);
         EnsureWritableForWrite();
+        using var writeScope = DiskWriteTracker.TryBegin()
+            ?? throw new OperationCanceledException(ClosingRejectedMessage);
 
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
@@ -344,10 +352,15 @@ public static partial class PhotoLibraryDatabase
         if (databaseWrites.Count == 0 && additionalLogs is not { Count: > 0 }) return outcomes;
 
         EnsureWritableForWrite();
+        using var writeScope = DiskWriteTracker.TryBegin()
+            ?? throw new OperationCanceledException(ClosingRejectedMessage);
         await using var conn = OpenConnectionInternal();
         using var tx = conn.BeginTransaction(System.Data.IsolationLevel.Serializable, deferred: false);
         try
         {
+            if (SyncBatchWriteEnteredForTest is { } enteredHook)
+                await enteredHook().ConfigureAwait(false);
+
             string now = FormatUtc(DateTime.UtcNow);
             foreach (var write in databaseWrites)
             {
@@ -429,7 +442,10 @@ public static partial class PhotoLibraryDatabase
             return FailedDatabaseWrite(assetId, PhotoIdentityMatchKind.NoMatch, Strings.Reason.DatabaseAssetNotFound);
         }
 
-        var before = await ReadRatingStateAsync(conn, tx, assetId, cancellationToken).ConfigureAwait(false);
+        var before = await ReadRatingRowAsync(conn, tx, assetId, cancellationToken).ConfigureAwait(false);
+        if (!MatchesExpectedRating(write, before))
+            return FailedDatabaseWrite(assetId, matchKind, "星级数据库记录在预览后已被外部修改");
+
         await UpsertRatingAsync(conn, tx, assetId, write, now, cancellationToken).ConfigureAwait(false);
         await InsertSyncLogAsync(
                 conn,
@@ -468,7 +484,13 @@ public static partial class PhotoLibraryDatabase
         return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
     }
 
-    private static async Task<(PhotoRatingState State, int? Value)> ReadRatingStateAsync(
+    private readonly record struct RatingRowState(
+        bool Exists,
+        PhotoRatingState State,
+        int? Value,
+        int Revision);
+
+    private static async Task<RatingRowState> ReadRatingRowAsync(
         SqliteConnection conn,
         SqliteTransaction tx,
         string assetId,
@@ -476,14 +498,46 @@ public static partial class PhotoLibraryDatabase
     {
         await using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT rating_state, rating_value FROM asset_ratings WHERE asset_id = $id LIMIT 1;";
+        cmd.CommandText = "SELECT rating_state, rating_value, revision FROM asset_ratings WHERE asset_id = $id LIMIT 1;";
         cmd.Parameters.AddWithValue("$id", assetId);
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            return (PhotoRatingState.Missing, null);
-        return (
+            return new RatingRowState(false, PhotoRatingState.Missing, null, 0);
+        return new RatingRowState(
+            true,
             ParseState(reader.GetInt32(0)),
-            reader.IsDBNull(1) ? null : reader.GetInt32(1));
+            reader.IsDBNull(1) ? null : reader.GetInt32(1),
+            reader.GetInt32(2));
+    }
+
+    /// <summary>
+    /// 乐观并发复核：预览时记录过修订号则要求当前库记录存在且修订号一致；
+    /// 预览时缺失则要求提交时仍未入库；提供过扫描状态/取值时一并核对。
+    /// </summary>
+    private static bool MatchesExpectedRating(RatingSyncDatabaseWrite write, RatingRowState live)
+    {
+        if (write.ExpectedRevision is { } expectedRevision)
+        {
+            if (!live.Exists || live.Revision != expectedRevision) return false;
+        }
+        else if (write.CheckExpectedMissing && live.Exists)
+        {
+            return false;
+        }
+
+        if (write.ExpectedState is { } expectedState)
+        {
+            if (live.Exists)
+            {
+                if (live.State != expectedState || live.Value != write.ExpectedValue) return false;
+            }
+            else if (expectedState != PhotoRatingState.Missing || write.ExpectedValue is not null)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static async Task UpsertRatingAsync(
@@ -559,6 +613,8 @@ public static partial class PhotoLibraryDatabase
     {
         ArgumentException.ThrowIfNullOrEmpty(assetId);
         Initialize();
+        using var writeScope = DiskWriteTracker.TryBegin()
+            ?? throw new OperationCanceledException(ClosingRejectedMessage);
 
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();

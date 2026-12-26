@@ -1,5 +1,8 @@
+using System.Diagnostics;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.Core.Storage.IO;
@@ -22,6 +25,7 @@ internal static class StorageSchedulingChecks
         HealthCheckChecks(c);
         RevisionToleranceChecks(c);
         await PrefetchedMetadataChecksAsync(c).ConfigureAwait(false);
+        await DecodeSchedulerCaseSensitivityChecksAsync(c).ConfigureAwait(false);
     }
 
     private static void PrefetchPlanChecks(Checks c)
@@ -164,6 +168,84 @@ internal static class StorageSchedulingChecks
             emptyRemote, sidecarIndex: null, throwOnStorageFailure: true, CancellationToken.None);
         c.Equal("协议空 EXIF 视图仍零开流", 0, emptyRemote.OpenCount);
         c.Equal("协议空 EXIF 不伪造拍摄时间", (DateTime?)null, emptyExif?.DateTimeOriginal);
+    }
+
+    private static async Task DecodeSchedulerCaseSensitivityChecksAsync(Checks c)
+    {
+        c.Section("CACHE-05 调度去重键按序数比较");
+        c.True("前置：调度器无前台遗留工作",
+            await WaitUntilAsync(() => !DecodeScheduler.HasForegroundWork, 5000).ConfigureAwait(false));
+
+        // 精确同键在途去重：第二次提交被并回原任务，只执行一次。
+        var sameStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sameRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sameCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var duplicateCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int sameRuns = 0;
+        DecodeScheduler.Submit("provider:File.jpg#thumb", DecodePriority.P1_HighValue, async _ =>
+        {
+            Interlocked.Increment(ref sameRuns);
+            sameStarted.TrySetResult();
+            await sameRelease.Task.ConfigureAwait(false);
+            sameCompleted.TrySetResult();
+        });
+        c.True("精确同键任务已开跑",
+            await WaitUntilAsync(() => sameStarted.Task.IsCompleted, 5000).ConfigureAwait(false));
+        DecodeScheduler.Submit("provider:File.jpg#thumb", DecodePriority.P1_HighValue, _ =>
+        {
+            duplicateCompleted.TrySetResult();
+            return Task.CompletedTask;
+        });
+        sameRelease.TrySetResult();
+        c.True("精确同键在途只执行一次",
+            await WaitUntilAsync(() => sameCompleted.Task.IsCompleted, 5000).ConfigureAwait(false));
+        c.True("精确同键完成后无前台遗留工作",
+            await WaitUntilAsync(() => !DecodeScheduler.HasForegroundWork, 5000).ConfigureAwait(false));
+        await Task.Delay(100).ConfigureAwait(false);
+        c.Equal("精确同键重复提交不增加执行次数", 1, Volatile.Read(ref sameRuns));
+        c.True("精确同键重复提交不触发替换工作", !duplicateCompleted.Task.IsCompleted);
+
+        // 仅大小写不同的键是不同存储身份：各自独立排队并执行，不折叠大小写。
+        var upperStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var upperRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lowerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lowerRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int upperRuns = 0;
+        int lowerRuns = 0;
+        DecodeScheduler.Submit("provider:File.jpg#thumb", DecodePriority.P1_HighValue, async _ =>
+        {
+            Interlocked.Increment(ref upperRuns);
+            upperStarted.TrySetResult();
+            await upperRelease.Task.ConfigureAwait(false);
+        });
+        c.True("大小写敏感首个键已开跑",
+            await WaitUntilAsync(() => upperStarted.Task.IsCompleted, 5000).ConfigureAwait(false));
+        DecodeScheduler.Submit("provider:file.jpg#thumb", DecodePriority.P1_HighValue, async _ =>
+        {
+            Interlocked.Increment(ref lowerRuns);
+            lowerStarted.TrySetResult();
+            await lowerRelease.Task.ConfigureAwait(false);
+        });
+        upperRelease.TrySetResult();
+        c.True("仅大小写不同的第二个键独立开跑",
+            await WaitUntilAsync(() => lowerStarted.Task.IsCompleted, 5000).ConfigureAwait(false));
+        lowerRelease.TrySetResult();
+        c.True("大小写不同的两键均执行完成",
+            await WaitUntilAsync(() => !DecodeScheduler.HasForegroundWork, 5000).ConfigureAwait(false));
+        c.Equal("大写键执行一次", 1, Volatile.Read(ref upperRuns));
+        c.Equal("小写键独立执行一次", 1, Volatile.Read(ref lowerRuns));
+    }
+
+    private static async Task<bool> WaitUntilAsync(Func<bool> condition, int timeoutMs)
+    {
+        var watch = Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < timeoutMs)
+        {
+            if (condition()) return true;
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        return condition();
     }
 
     private sealed class PrefetchedFileRef : IFileRef, IPrefetchedMetadataProvider

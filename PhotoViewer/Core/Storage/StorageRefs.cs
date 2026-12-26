@@ -69,36 +69,18 @@ public interface IFolderRef : IStorageItemRef
     /// <summary>
     /// 原子新建子文件并写入内容：目标已存在时抛 <see cref="StorageError.ChangedExternally"/>，
     /// 绝不覆盖已有文件；写入失败时尽力删除半成品后上抛。
+    /// 仅真正实现同目录临时文件落盘后原子改名落位的目录类型可覆盖本方法并声明
+    /// <see cref="StorageCapabilities.AtomicCreate"/> 为支持；默认实现不创建任何可见空文件，
+    /// 直接以 <see cref="StorageError.Unsupported"/> 拒绝。
     /// </summary>
-    async Task<IFileRef> CreateFileWithContentAsync(
+    Task<IFileRef> CreateFileWithContentAsync(
         string name,
         Func<Stream, CancellationToken, Task> writeAsync,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(writeAsync);
-        if (await FindFileAsync(name, cancellationToken).ConfigureAwait(false) is not null)
-            throw StorageException.ChangedExternally(name);
-
-        var file = await CreateFileAsync(name, cancellationToken).ConfigureAwait(false);
-        try
-        {
-            await file.AtomicWriteAsync(writeAsync, expectedRevision: null, cancellationToken).ConfigureAwait(false);
-            return file;
-        }
-        catch
-        {
-            try
-            {
-                await file.DeleteAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-            catch
-            {
-                // 半成品清理属于收尾；删除失败不遮蔽原始写入错误。
-            }
-
-            throw;
-        }
+        throw new StorageException(StorageError.Unsupported, Design.Strings.Reason.StorageUnsupported);
     }
 }
 

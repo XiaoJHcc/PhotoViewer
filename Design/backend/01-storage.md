@@ -9,7 +9,7 @@
 - **意图**：`StorageItemId` 是缓存键、去重表与持久加速键中唯一稳定的存储项标识；`Path` 与 `TryGetLocalPath()` 只表达地址与可选本地优化。
 - **规则**：
   - 本地身份为 `file:<规范绝对路径>`。Windows 以 `ToUpperInvariant` 序数大写归一（适配大小写不敏感的默认卷）；macOS 及需要实际拼写的卷以文件系统返回的磁盘拼写为准（含 Unicode 规范化形式），外部传入路径先解析为磁盘拼写再生成身份。
-  - Android SAF 文档身份为 `android-document:<authority>:<documentId>`（`StorageItemId.FromProvider`）；其它 URI 源取规范 URI。
+  - Android SAF 文档身份为 `android-document:<authority>:<documentId>`（`StorageItemId.FromProvider`）；其它 URI 源取规范 URI。由目录枚举、`FindFileAsync` 或 `CreateFileAsync` 产出的 SAF 文件引用须传递已知的真实直接父目录（保持相同作用域、树根与权限）；对无法证明直接父目录位于当前授权树内的独立不透明 SAF 文档 URI，推导父目录返回 `null`，不得盲目回落树根。
   - 目标不存在或最终项为符号链接时，只规范化父目录，最终项保留调用方拼写，不把链接身份合并到目标文件。
   - 目录枚举只在进入目录时解析一次规范前缀，子项身份由规范前缀与磁盘枚举名直接拼接，不逐项解析路径。
 - **禁止与故障**：
@@ -18,7 +18,7 @@
 
 ### STOR-02 能力三态与实证原则 · 必须
 
-- **意图**：`StorageCapabilities`（`RandomAccessWrite`、`AtomicReplace`、`CreateChild`、`Delete`、`PersistAccess`）以 `Unknown` / `Supported` / `Unsupported` 如实区分已知支持、已知不支持与未实证。
+- **意图**：`StorageCapabilities`（`RandomAccessWrite`、`AtomicReplace`、`CreateChild`、`AtomicCreate`、`Delete`、`PersistAccess`）以 `Unknown` / `Supported` / `Unsupported` 如实区分已知支持、已知不支持与未实证。`AtomicCreate` 为显式独立能力，不得仅凭 `CreateChild` 与 `AtomicReplace` 自动推导。
 - **规则**：
   - 浏览与枚举期间不得为探测可写性而试写、创建探针文件或修改元数据。
   - 写入事务执行前，除确认声明能力不为 `Unsupported`，还必须实际取得可定位读写句柄（`OpenRandomAccessAsync(StorageAccessMode.ReadWrite)`）实证随机读写能力。
@@ -76,7 +76,7 @@
   - 本地原子写采用同目录唯一临时文件 → 写后刷盘 → 写前后修订复核 → 同卷替换（保留必要属性与权限位），失败时尽力清理临时与备份文件。
 - **禁止与故障**：
   - 读流不得独占锁定文件而阻塞外部修改、删除或本应用的原子替换。
-  - `CreateFileWithContentAsync` 目标已存在时抛 `StorageError.ChangedExternally`，绝不覆盖；写入失败时尽力删除半成品。
+  - `CreateFileWithContentAsync` 目标已存在时抛 `StorageError.ChangedExternally`，绝不覆盖；写入失败时尽力清理临时半成品。仅当目标目录显式声明 `AtomicCreate == Supported` 并实现真实原子新建（同目录临时文件落盘后原子改名落位；本地、iOS 安全作用域本地与 Android 本地路径正确透传，Android SAF 声明 `Unsupported`）时才允许执行；`IFolderRef` 默认实现不得调用 `CreateFileAsync` 暴露可见空文件，对 `Unknown` 与 `Unsupported` 均在规划与执行前直接以 `StorageError.Unsupported` 拒绝。
 
 ### STOR-07 协议源快速通道 · 可以
 

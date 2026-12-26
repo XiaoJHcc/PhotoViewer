@@ -200,6 +200,7 @@
     "rating.sidecarVerifyFailed": "Verification of {name} failed after writing",
     "reason.embeddedXmpParseFailed": "unable to parse embedded XMP ({detail})",
     "reason.embeddedXmpReadFailed": "failed to read embedded XMP ({detail})",
+    "reason.sidecarAmbiguous": "multiple .xmp files match this photo, so the write target is ambiguous",
     "reason.sidecarEmpty": "the sidecar .xmp file is empty and has no rating",
     "reason.sidecarTooLarge": "the sidecar .xmp file exceeds the parsing size limit",
     "reason.sidecarNoRating": "the sidecar .xmp file exists but has no rating",

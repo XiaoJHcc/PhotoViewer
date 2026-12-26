@@ -348,6 +348,19 @@ internal sealed class iOSScopedFolderRef : IFolderRef, IIOSScopedStorageItem
         return (IFileRef)ScopeChild(file);
     }
 
+    /// <summary>
+    /// 原子新建子文件并写入内容：直接转发共享本地目录实现的同目录临时文件 + 原子改名落位，
+    /// 目标已存在时绝不覆盖；子项沿用同一批原 URL。
+    /// </summary>
+    public async Task<IFileRef> CreateFileWithContentAsync(
+        string name,
+        Func<Stream, CancellationToken, Task> writeAsync,
+        CancellationToken cancellationToken = default)
+    {
+        var file = await _inner.CreateFileWithContentAsync(name, writeAsync, cancellationToken).ConfigureAwait(false);
+        return (IFileRef)ScopeChild(file);
+    }
+
     /// <summary>把子项包成携带同一批原 URL 的外部引用；非本地项原样返回。</summary>
     /// <param name="item">目录枚举或查找得到的子项。</param>
     /// <returns>带系统作用域的子项引用。</returns>

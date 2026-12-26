@@ -75,6 +75,191 @@ internal static class OpenRequestChannelChecks
         c.Equal("完成前排空已接受请求", 1, drained);
 
         await RunRepeatActivationAsync(c, root);
+        await RunProcessScopedReentryAsync(c, root);
+        await CheckCanceledHandoffAsync(c, first, second);
+        await CheckDisplayLoadSignalCacheHitAsync(c, root);
+    }
+
+    // 当第一轮仍在收尾，第二轮已销毁，第三轮必须等待真正持有队列的第一轮。
+    private static async Task CheckCanceledHandoffAsync(Checks c, OpenRequest first, OpenRequest second)
+    {
+        var channel = new OpenRequestChannel(completeOnCoordinatorDispose: false);
+        using var original = new CancellationTokenSource();
+        using var intervening = new CancellationTokenSource();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var timeout = TimeSpan.FromSeconds(5);
+        channel.Publish(first);
+        var owner = channel.RunAsync((_, _) => release.Task, (_, _) => { }, original.Token);
+        original.Cancel();
+        channel.Publish(second with { Completion = completion });
+        var skipped = channel.RunAsync((_, _) => throw new InvalidOperationException(), (_, _) => { },
+            intervening.Token);
+        intervening.Cancel();
+        await skipped.WaitAsync(timeout).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        c.True("等待接管期间取消只结束本轮等待", skipped.IsCanceled);
+
+        var handled = 0;
+        var successor = channel.RunAsync((_, _) =>
+        {
+            Interlocked.Increment(ref handled);
+            return Task.CompletedTask;
+        }, (_, _) => { });
+        c.True("再次重进仍等待原消费者收尾", !successor.IsCompleted && !completion.Task.IsCompleted);
+        release.SetResult();
+        await owner.WaitAsync(timeout).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        c.True("原消费者完成在途处理后卸任", owner.IsCanceled);
+        await Task.WhenAny(completion.Task, successor).WaitAsync(timeout);
+        channel.Complete();
+        await successor.WaitAsync(timeout).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        c.True("连续重进的排队请求由最后一轮独占完成",
+            successor.IsCompletedSuccessfully && completion.Task.IsCompletedSuccessfully && handled == 1);
+    }
+
+    /// <summary>
+    /// Android 同进程销毁重进：进程级通道在协调器释放后保持开放，无主 VM 期间到达的请求入队，
+    /// 下一轮工作区的消费者等旧消费者退出后独占接管并只消费一次；接管期间仍拒绝第二个并发消费者。
+    /// </summary>
+    private static async Task RunProcessScopedReentryAsync(Checks c, string root)
+    {
+        c.Section("Android 同进程销毁重进请求通道");
+        var channel = new OpenRequestChannel(completeOnCoordinatorDispose: false);
+        c.True("进程级通道标记为不随协调器释放关闭", !channel.CompleteOnCoordinatorDispose);
+
+        var directory = Path.Combine(root, "android-reentry");
+        Directory.CreateDirectory(directory);
+        var aPath = Path.Combine(directory, "a.jpg");
+        var bPath = Path.Combine(directory, "b.jpg");
+        var cPath = Path.Combine(directory, "c.jpg");
+        WritePhoto(aPath);
+        WritePhoto(bPath);
+        WritePhoto(cPath);
+
+        var round1 = TestPlatform.CreateMainViewModel(openRequests: channel);
+        try
+        {
+            await round1.OpenCoordinator.PublishAndWaitAsync([new LocalFileRef(aPath)], OpenRequestSource.SystemOpen);
+            c.True("第一轮打开照片", round1.CurrentFile?.Name == "a.jpg",
+                "CurrentFile=" + (round1.CurrentFile?.Name ?? "null"));
+        }
+        finally
+        {
+            round1.Dispose();
+        }
+
+        var queuedCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var queued = new OpenRequest([new LocalFileRef(bPath)], OpenRequestSource.SystemOpen)
+        {
+            Completion = queuedCompletion,
+        };
+        var published = false;
+        string? publishError = null;
+        try
+        {
+            published = channel.Publish(queued);
+        }
+        catch (Exception exception)
+        {
+            publishError = exception.Message;
+        }
+        c.True("无主 VM 期间请求继续入队且通道不关闭", published && publishError == null,
+            publishError ?? "Publish 返回 false");
+
+        var round2 = TestPlatform.CreateMainViewModel(openRequests: channel);
+        var repeats = 0;
+        round2.OpenCoordinator.RepeatActivation += () => repeats++;
+        try
+        {
+            var consumed = await WaitUntilAsync(
+                () => round2.CurrentFile?.Name == "b.jpg" && queuedCompletion.Task.IsCompleted,
+                TimeSpan.FromSeconds(5));
+            c.True("重进后消费上一轮排队的请求", consumed,
+                $"CurrentFile={round2.CurrentFile?.Name ?? "null"} completion={queuedCompletion.Task.Status}");
+            c.Equal("排队请求的完成句柄只完成一次", TaskStatus.RanToCompletion, queuedCompletion.Task.Status);
+            c.Equal("排队请求只消费一次", 0, repeats);
+
+            var concurrent = await Task.Run(async () =>
+            {
+                try
+                {
+                    await channel.RunAsync((_, _) => Task.CompletedTask, (_, _) => { })
+                        .WaitAsync(TimeSpan.FromSeconds(2));
+                    return "no error";
+                }
+                catch (InvalidOperationException)
+                {
+                    return "single consumer";
+                }
+            });
+            c.Equal("重进接管后仍只允许一个消费者", "single consumer", concurrent);
+
+            var fits = 0;
+            round2.FitToViewRequested += () => fits++;
+            var repeatsBeforeShare = repeats;
+            await round2.OpenCoordinator.PublishAndWaitAsync(
+                [new LocalFileRef(cPath)], OpenRequestSource.Share);
+            c.True("重进后新共享批次正常消费", round2.CurrentFile?.Name == "c.jpg",
+                "CurrentFile=" + (round2.CurrentFile?.Name ?? "null"));
+            c.Equal("共享批次只消费一次", repeatsBeforeShare, repeats);
+            c.Equal("共享批次新目标只 Fit 一次", 1, fits);
+        }
+        finally
+        {
+            round2.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// 展示加载信号缓存命中：冷启动未命中、缓存复用命中、存储失效推进代际后重新未命中。
+    /// </summary>
+    private static async Task CheckDisplayLoadSignalCacheHitAsync(Checks c, string root)
+    {
+        c.Section("展示加载信号缓存命中");
+        var fixture = Path.Combine("Fixtures", "jpeg", "color-srgb.jpg");
+        if (!File.Exists(fixture))
+        {
+            c.Skip("展示加载信号缓存命中", "缺少夹具 " + fixture);
+            return;
+        }
+
+        var directory = Path.Combine(root, "signal-cache");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "cache-hit.jpg");
+        File.Copy(fixture, path, overwrite: true);
+        var file = new LocalFileRef(path);
+
+        using (var cold = new PhotoLoadSession())
+        {
+            var signal = (IDisplayLoadSignal)cold;
+            cold.SetFile(file);
+            c.True("冷启动缓存未命中", !signal.CurrentWasCacheHit);
+            var settled = await WaitUntilAsync(
+                () => cold.Image != null || !string.IsNullOrEmpty(cold.Error), TimeSpan.FromSeconds(5));
+            c.True("冷启动解码上屏入缓存", settled && cold.Image != null,
+                string.IsNullOrEmpty(cold.Error) ? "5s 内无图" : cold.Error);
+        }
+
+        using (var warm = new PhotoLoadSession())
+        {
+            var signal = (IDisplayLoadSignal)warm;
+            warm.SetFile(file);
+            c.True("二次打开命中内存缓存", signal.CurrentWasCacheHit);
+            c.True("缓存命中同步上屏", warm.Image != null);
+            c.Equal("缓存命中换代一次", 1, warm.Generation);
+        }
+
+        BitmapLoader.InvalidateStorage(file.StorageId.Value);
+        using (var invalidated = new PhotoLoadSession())
+        {
+            var signal = (IDisplayLoadSignal)invalidated;
+            invalidated.SetFile(file);
+            c.True("存储失效后重新未命中缓存", !signal.CurrentWasCacheHit);
+            var reloaded = await WaitUntilAsync(
+                () => invalidated.Image != null || !string.IsNullOrEmpty(invalidated.Error),
+                TimeSpan.FromSeconds(5));
+            c.True("存储失效后重新解码上屏", reloaded && invalidated.Image != null,
+                string.IsNullOrEmpty(invalidated.Error) ? "5s 内无图" : invalidated.Error);
+        }
     }
 
     /// <summary>

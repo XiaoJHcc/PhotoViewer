@@ -1,4 +1,8 @@
+using System.Runtime.CompilerServices;
 using System.Text;
+using PhotoViewer.Core.Exif;
+using PhotoViewer.Core.Identity;
+using PhotoViewer.Core.Rating.Sync;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Core.Storage.IO;
 
@@ -10,6 +14,9 @@ internal static class AtomicWriteChecks
     public static async Task RunAsync(Checks c, string root)
     {
         c.Section("LocalFileRef.AtomicWriteAsync");
+        var errorCodeProbe = new StorageException(StorageError.ObjectGone, "probe");
+        c.Equal("StorageException 记录 pv.error_code 语义错误码",
+            "ObjectGone", errorCodeProbe.Data["pv.error_code"]?.ToString());
 
         var directory = Path.Combine(root, "atomic");
         Directory.CreateDirectory(directory);
@@ -123,5 +130,287 @@ internal static class AtomicWriteChecks
                 cancellationToken: new CancellationToken(canceled: true)));
         c.Bytes("预取消后原字节不变", beforeWriterFailure, File.ReadAllBytes(path));
         c.NoTempArtifacts("预取消后无 .tmp/.bak 残留", directory);
+
+        await CheckAtomicCreateCapabilityAsync(c, directory);
+    }
+
+    /// <summary>
+    /// 原子新建能力为显式独立声明，不得由 CreateChild/AtomicReplace 推导；
+    /// 默认目录实现不创建可见空文件，本地目录以临时文件 + 原子改名落位。
+    /// </summary>
+    private static async Task CheckAtomicCreateCapabilityAsync(Checks c, string root)
+    {
+        c.Section("AtomicCreate 显式能力与不支持原子新建目录拒绝");
+        c.Equal("本地能力 AtomicCreate 为 Supported",
+            StorageCapability.Supported, StorageCapabilities.Local.AtomicCreate);
+        c.Equal("默认能力 AtomicCreate 为 Unknown",
+            StorageCapability.Unknown, default(StorageCapabilities).AtomicCreate);
+        var createAndReplace = new StorageCapabilities
+        {
+            CreateChild = StorageCapability.Supported,
+            AtomicReplace = StorageCapability.Supported,
+        };
+        c.Equal("仅声明 CreateChild 与 AtomicReplace 时 AtomicCreate 保持 Unknown",
+            StorageCapability.Unknown, createAndReplace.AtomicCreate);
+        var explicitUnsupported = new StorageCapabilities
+        {
+            CreateChild = StorageCapability.Supported,
+            AtomicReplace = StorageCapability.Supported,
+            AtomicCreate = StorageCapability.Unsupported,
+        };
+        c.Equal("显式声明 AtomicCreate 为 Unsupported 时不被自动推导覆盖",
+            StorageCapability.Unsupported, explicitUnsupported.AtomicCreate);
+
+        var folders = new (string Name, MockFolderRef Folder, StorageCapability Expected)[]
+        {
+            (
+                "SAF 不支持原子新建",
+                new MockFolderRef(
+                    "mock-saf",
+                    new StorageCapabilities
+                    {
+                        RandomAccessWrite = StorageCapability.Unsupported,
+                        AtomicReplace = StorageCapability.Unsupported,
+                        CreateChild = StorageCapability.Supported,
+                        AtomicCreate = StorageCapability.Unsupported,
+                        Delete = StorageCapability.Supported,
+                        PersistAccess = StorageCapability.Unsupported,
+                    }),
+                StorageCapability.Unsupported),
+            (
+                "默认能力目录原子新建未知",
+                new MockFolderRef("mock-default", default),
+                StorageCapability.Unknown),
+            (
+                "CreateChild+AtomicReplace 目录原子新建未知",
+                new MockFolderRef("mock-create-replace", createAndReplace),
+                StorageCapability.Unknown),
+        };
+
+        foreach (var (name, folder, expected) in folders)
+        {
+            c.Equal($"{name}：AtomicCreate 为 {expected}", expected, folder.Capabilities.AtomicCreate);
+            await c.StorageFailsAsync($"{name}：CreateFileWithContentAsync 抛 Unsupported",
+                StorageError.Unsupported,
+                () => ((IFolderRef)folder).CreateFileWithContentAsync(
+                    "target.xmp",
+                    (stream, token) => stream.WriteAsync(new byte[] { 1, 2, 3 }, token).AsTask()));
+            c.Equal($"{name}：拒绝发生在查找子文件前", 0, folder.FindFileCalls);
+            c.Equal($"{name}：拒绝发生在创建可见空文件前", 0, folder.CreateFileCalls);
+            c.Equal($"{name}：未产生任何可见空文件", 0, folder.VisibleFiles.Count);
+
+            var sidecarPlan = BuildCreateSidecarPlanCell(folder);
+            c.Equal($"{name}：CreateSidecar 规划为 UnsupportedReadOnly",
+                RatingSyncCellActionKind.UnsupportedReadOnly, sidecarPlan?.Action);
+            c.True($"{name}：CreateSidecar 不可执行", sidecarPlan?.IsExecutable == false);
+
+            var embeddedPlan = BuildCreateSidecarPlanCell(folder, viaEmbeddedFallback: true);
+            c.Equal($"{name}：内嵌列回退新建 sidecar 规划为 UnsupportedReadOnly",
+                RatingSyncCellActionKind.UnsupportedReadOnly, embeddedPlan?.Action);
+            c.True($"{name}：内嵌列回退新建 sidecar 不可执行", embeddedPlan?.IsExecutable == false);
+        }
+
+        var localDir = Path.Combine(root, "atomic-create");
+        Directory.CreateDirectory(localDir);
+        var localFolder = new LocalFolderRef(localDir);
+        var payload = Encoding.UTF8.GetBytes("atomic create content");
+        var targetPath = Path.Combine(localDir, "created.xmp");
+        var created = await localFolder.CreateFileWithContentAsync(
+            "created.xmp",
+            async (stream, token) => await stream.WriteAsync(payload, token));
+        c.Equal("LocalFolderRef 原子新建返回目标名", "created.xmp", created.Name);
+        c.Bytes("LocalFolderRef 原子新建内容落位", payload, File.ReadAllBytes(targetPath));
+        c.NoTempArtifacts("LocalFolderRef 原子新建无 .tmp/.bak 残留", localDir);
+
+        await c.StorageFailsAsync("LocalFolderRef 原子新建目标已存在抛 ChangedExternally",
+            StorageError.ChangedExternally,
+            () => localFolder.CreateFileWithContentAsync(
+                "created.xmp",
+                async (stream, token) => await stream.WriteAsync(payload, token)));
+        c.Bytes("LocalFolderRef 原子新建拒绝覆盖已有内容", payload, File.ReadAllBytes(targetPath));
+
+        var failedPath = Path.Combine(localDir, "failed.xmp");
+        await c.StorageFailsAsync("LocalFolderRef 原子新建 writer 抛错映射为 StorageException(IoError)",
+            StorageError.IoError,
+            () => localFolder.CreateFileWithContentAsync(
+                "failed.xmp",
+                (_, _) => throw new InvalidOperationException("模拟新建写失败")));
+        c.True("LocalFolderRef 原子新建 writer 失败时不出现可见目标文件",
+            !File.Exists(failedPath), "出现 " + failedPath);
+        c.NoTempArtifacts("LocalFolderRef 原子新建 writer 失败后无 .tmp/.bak 残留", localDir);
+    }
+
+    private static RatingSyncPlannedCell? BuildCreateSidecarPlanCell(
+        IFolderRef folder,
+        bool viaEmbeddedFallback = false)
+    {
+        var databaseColumn = new RatingSyncColumn(
+            RatingSyncScope.DatabaseColumnId,
+            RatingSyncScope.DatabaseScopeId,
+            "DB",
+            RatingSyncColumnKind.Database,
+            FormatTag: null,
+            HeaderTitle: "DB",
+            IsWritable: true,
+            HasExistingItems: true);
+        var xmpColumn = new RatingSyncColumn(
+            "mock:xmp",
+            "mock",
+            "mock",
+            RatingSyncColumnKind.SidecarXmp,
+            FormatTag: "XMP",
+            HeaderTitle: "XMP",
+            IsWritable: true,
+            HasExistingItems: false);
+        var embeddedColumn = viaEmbeddedFallback
+            ? new RatingSyncColumn(
+                "mock:tif",
+                "mock",
+                "mock",
+                RatingSyncColumnKind.EmbeddedFormat,
+                FormatTag: "TIF",
+                HeaderTitle: "TIF",
+                IsWritable: true,
+                HasExistingItems: true)
+            : null;
+        var databaseCell = new RatingSyncCell(
+            databaseColumn.Id,
+            databaseColumn.ScopeId,
+            RatingSyncColumnKind.Database,
+            Exists: true,
+            File: null,
+            Folder: null,
+            PreferredSidecarStem: null,
+            Snapshot: new XmpRatingSnapshot(XmpRatingState.Rated, 4, XmpRatingSource.Database),
+            HasCanonicalXmpPacket: false,
+            NoEmbeddedXmpPacket: false,
+            IsWritable: true,
+            DiagnosticDetail: null);
+        var xmpCell = new RatingSyncCell(
+            xmpColumn.Id,
+            "mock",
+            RatingSyncColumnKind.SidecarXmp,
+            Exists: false,
+            File: null,
+            Folder: folder,
+            PreferredSidecarStem: "photo",
+            Snapshot: XmpRatingSnapshot.Missing(XmpRatingSource.Sidecar),
+            HasCanonicalXmpPacket: false,
+            NoEmbeddedXmpPacket: false,
+            IsWritable: true,
+            DiagnosticDetail: null);
+        var cells = new Dictionary<string, RatingSyncCell>(StringComparer.Ordinal)
+        {
+            [databaseColumn.Id] = databaseCell,
+            [xmpColumn.Id] = xmpCell,
+        };
+        var columns = new List<RatingSyncColumn> { databaseColumn, xmpColumn };
+        var targetColumnIds = new HashSet<string>(StringComparer.Ordinal) { xmpColumn.Id };
+        if (embeddedColumn is not null)
+        {
+            cells[embeddedColumn.Id] = new RatingSyncCell(
+                embeddedColumn.Id,
+                "mock",
+                RatingSyncColumnKind.EmbeddedFormat,
+                Exists: true,
+                File: null,
+                Folder: folder,
+                PreferredSidecarStem: "photo",
+                Snapshot: XmpRatingSnapshot.Missing(XmpRatingSource.Embedded),
+                HasCanonicalXmpPacket: false,
+                NoEmbeddedXmpPacket: true,
+                IsWritable: true,
+                DiagnosticDetail: null);
+            columns.Add(embeddedColumn);
+            targetColumnIds.Add(embeddedColumn.Id);
+        }
+
+        var identity = new PhotoIdentityProbe(
+            captureWallTime: new DateTime(2027, 1, 1, 0, 0, 0),
+            cameraModel: "ILCE-7CM2");
+        var row = new RatingSyncRow(
+            "file:mock",
+            null,
+            identity,
+            RatingSyncRowMatchKind.UniqueMatched,
+            embeddedColumn is null ? "photo.jpg" : "photo.tif",
+            null,
+            cells,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["mock"] = "photo" });
+        var workspace = new RatingSyncWorkspace(
+            new[]
+            {
+                new RatingSyncScope(
+                    RatingSyncScope.DatabaseScopeId,
+                    RatingSyncScopeKind.Database,
+                    "DB",
+                    "DB",
+                    Folder: null,
+                    IsCurrentMainFolder: false,
+                    CanRemove: false,
+                    Profile: StorageProfile.LocalFast),
+                new RatingSyncScope(
+                    "mock",
+                    RatingSyncScopeKind.Folder,
+                    "mock",
+                    "mock",
+                    Folder: folder,
+                    IsCurrentMainFolder: false,
+                    CanRemove: true,
+                    Profile: StorageProfile.LocalFast),
+            },
+            columns,
+            new[] { row },
+            DateTime.UtcNow);
+        var plan = RatingSyncPlanner.BuildPlan(
+            workspace,
+            new RatingSyncPlanOptions(
+                databaseColumn.Id,
+                targetColumnIds,
+                RatingSyncConflictPolicy.FillMissingOnly,
+                AllowCreateSidecar: true));
+        return plan.GetCellPlan(row.RowId, (embeddedColumn ?? xmpColumn).Id);
+    }
+
+    /// <summary>可配置能力声明的模拟目录：统计查找/建文件调用并记录任何可见空文件创建尝试。</summary>
+    private sealed class MockFolderRef : IFolderRef
+    {
+        private readonly StorageCapabilities _capabilities;
+
+        public MockFolderRef(string key, StorageCapabilities capabilities)
+        {
+            _capabilities = capabilities;
+            StorageId = StorageItemId.FromProvider("mock", key);
+        }
+
+        public string Name => "mock";
+        public Uri Path => new("mock://folder/");
+        public StorageItemId StorageId { get; }
+        public StorageCapabilities Capabilities => _capabilities;
+        public StorageProfile Profile => StorageProfile.LocalFast;
+        public string? TryGetLocalPath() => null;
+        public int FindFileCalls { get; private set; }
+        public int CreateFileCalls { get; private set; }
+        public List<string> VisibleFiles { get; } = [];
+
+        public async IAsyncEnumerable<IStorageItemRef> GetItemsAsync(
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            yield break;
+        }
+
+        public Task<IFileRef?> FindFileAsync(string name, CancellationToken cancellationToken = default)
+        {
+            FindFileCalls++;
+            return Task.FromResult<IFileRef?>(null);
+        }
+
+        public Task<IFileRef> CreateFileAsync(string name, CancellationToken cancellationToken = default)
+        {
+            CreateFileCalls++;
+            VisibleFiles.Add(name);
+            throw new InvalidOperationException("不应创建可见空文件");
+        }
     }
 }

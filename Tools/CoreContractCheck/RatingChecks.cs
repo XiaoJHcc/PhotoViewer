@@ -1,5 +1,8 @@
+using System.Globalization;
 using System.Reactive.Concurrency;
+using System.Runtime.CompilerServices;
 using System.Text;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Rating;
@@ -29,6 +32,11 @@ internal static class RatingChecks
         await CheckSourcesAndDedupeAsync(c, root);
         await CheckStaleIndexWriteAsync(c, root);
         await CheckSidecarStatesAsync(c, root);
+        await CheckCaseSensitiveSidecarsAsync(c, root);
+        await CheckSidecarAccessFailuresAsync(c, root);
+        await CheckOpaqueSidecarParentAsync(c, root);
+        await CheckAmbiguousSidecarsAsync(c, root);
+        await CheckUppercaseSidecarFailuresAsync(c, root);
         await CheckInsertionAsync(c, root);
         await CheckUnreadableSourcesAsync(c, root);
         await CheckNegativeRatingAsync(c, root);
@@ -449,6 +457,553 @@ internal static class RatingChecks
         c.Equal("损坏 sidecar 预检失败", RatingWriteOutcome.RolledBack, corruptResult.Outcome);
         c.Bytes("损坏 sidecar 失败后字节不变", corrupt, await File.ReadAllBytesAsync(sidecarPath));
         c.Bytes("损坏 sidecar 失败后照片不变", jpgOriginal, await File.ReadAllBytesAsync(jpgPath));
+    }
+
+    // ---------------------------------------------------------------- 大小写 sidecar 统一发现
+
+    private static async Task CheckCaseSensitiveSidecarsAsync(Checks c, string root)
+    {
+        c.Section("大小写敏感目录的 .XMP sidecar 统一发现与写回");
+        var rules = Rules(("jpg", "JPG", ".jpg"));
+
+        // 1) 大写扩展名 .XMP：整组写入同时更新照片与真实拼写的 sidecar。
+        var upper = CreateCaseSidecarCase(root, "upper-case", "DSC.jpg", ("DSC.XMP", "3"));
+        var upperPhotoBytes = await File.ReadAllBytesAsync(upper.PhotoPhysical);
+        var upperSidecarBytes = await File.ReadAllBytesAsync(upper.SidecarPhysicals[0]);
+        var upperCandidates = await RatingSourceReader.FindSidecarsAsync(upper.Photo);
+        c.Equal("大写 .XMP 被目录发现", 1, upperCandidates.Count);
+        c.Equal("保留 sidecar 真实扩展名拼写", "DSC.XMP", upperCandidates[0].Name);
+        var upperRead = await RatingSourceReader.ReadAsync(upper.Photo, null);
+        c.Equal("读取来源包含大写 .XMP", 2, upperRead.Sources.Count);
+        c.Equal("大写 .XMP 读取值", 3,
+            upperRead.Sources.Single(source => source.Source == XmpRatingSource.Sidecar).NumericValue);
+        var upperImage = new ImageFile(upper.Photo);
+        var upperGroup = PhotoGroupMap.Build([upperImage], false, rules).GroupFor(upperImage)!;
+        var upperResult = await new RatingService().SetRatingAsync(upperGroup, 5, safeMode: true);
+        c.Equal("大写 .XMP 整组写入 Applied", RatingWriteOutcome.Applied, upperResult.Outcome);
+        var upperOutcomes = upperResult.Files.SelectMany(file => file.Sources).ToArray();
+        c.True("照片与 .XMP 都是已写来源",
+            upperOutcomes.Any(source => source.Source == XmpRatingSource.Embedded && source.Written)
+            && upperOutcomes.Any(source => source.Source == XmpRatingSource.Sidecar
+                && source.Written && source.File.Name == "DSC.XMP"));
+        var upperPhotoAfter = await File.ReadAllBytesAsync(upper.PhotoPhysical);
+        var upperSidecarAfter = await File.ReadAllBytesAsync(upper.SidecarPhysicals[0]);
+        c.Equal("照片内嵌写后为 5", 5,
+            (await XmpRatingStoreFactory.Create(new LocalFileRef(upper.PhotoPhysical)).ReadAsync()).Value);
+        c.Equal(".XMP 写后为 5", 5,
+            (await XmpRatingStoreFactory.CreateSidecar(new LocalFileRef(upper.SidecarPhysicals[0])).ReadAsync()).Value);
+        c.True("照片只改动 Rating 值区间", JpegMinimalRatingEdit(upperPhotoBytes, upperPhotoAfter, 5));
+        c.True(".XMP 只改动 Rating 值区间", OutsideRatingValueEquals(upperSidecarBytes, upperSidecarAfter, 5));
+
+        // 2) 不同 stem 大小写且唯一候选：目录发现、索引、读取与写入一致。
+        var mixed = CreateCaseSidecarCase(root, "mixed-case", "DSC.jpg", ("dsc.XMP", "3"));
+        var mixedIndex = new RatingSidecarIndex();
+        c.True("混合大小写 sidecar 进入索引", mixedIndex.Register(mixed.Sidecars[0]));
+        c.Equal("索引唯一候选按大小写无关照片名命中", mixed.Sidecars[0].StorageId,
+            mixedIndex.Find("DSC.jpg")!.StorageId);
+        c.Equal("索引唯一候选数量为 1", 1, mixedIndex.FindAll("DSC.jpg").Count);
+        var mixedCandidates = await RatingSourceReader.FindSidecarsAsync(mixed.Photo);
+        c.Equal("不同 stem 大小写 sidecar 被目录发现", 1, mixedCandidates.Count);
+        c.Equal("不同 stem 大小写保留原拼写", "dsc.XMP", mixedCandidates[0].Name);
+        var mixedRead = await RatingSourceReader.ReadAsync(mixed.Photo, null);
+        c.Equal("不同 stem 大小写读取来源数为 2", 2, mixedRead.Sources.Count);
+        c.Equal("XmpRatingReader 按统一口径读取不同 stem 大小写", 3,
+            (await XmpRatingReader.ReadSidecarAsync(mixed.Photo))?.Value ?? -1);
+        var mixedImage = new ImageFile(mixed.Photo);
+        var mixedGroup = PhotoGroupMap.Build([mixedImage], false, rules).GroupFor(mixedImage)!;
+        var mixedResult = await new RatingService().SetRatingAsync(mixedGroup, 4, safeMode: true);
+        c.Equal("不同 stem 大小写整组写入 Applied", RatingWriteOutcome.Applied, mixedResult.Outcome);
+        c.Equal("不同 stem 大小写照片写后为 4", 4,
+            (await XmpRatingStoreFactory.Create(new LocalFileRef(mixed.PhotoPhysical)).ReadAsync()).Value);
+        c.Equal("不同 stem 大小写 sidecar 写后为 4", 4,
+            (await XmpRatingStoreFactory.CreateSidecar(new LocalFileRef(mixed.SidecarPhysicals[0])).ReadAsync()).Value);
+
+        // 3) 目录不支持枚举：读取路径回退逐文件探测 .xmp 全部大小写变体，写入路径保守拒绝。
+        var unsupportedCases = new (string SidecarName, string FolderName, string Label)[]
+        {
+            ("DSC.XMP", "fallback-upper", "大写 .XMP"),
+            ("DSC.Xmp", "fallback-mixed", "混合大小写 .Xmp"),
+        };
+        foreach (var (sidecarName, folderName, label) in unsupportedCases)
+        {
+            var fallback = CreateCaseSidecarCase(root, folderName, "DSC.jpg", (sidecarName, "3"));
+            fallback.Folder.EnumerationUnsupported = true;
+            var fallbackPhotoBefore = await File.ReadAllBytesAsync(fallback.PhotoPhysical);
+            var fallbackSidecarBefore = await File.ReadAllBytesAsync(fallback.SidecarPhysicals[0]);
+
+            var fallbackCandidates = await RatingSourceReader.FindSidecarsAsync(fallback.Photo);
+            c.Equal($"枚举不支持时读取发现 {label}", 1, fallbackCandidates.Count);
+            c.Equal($"枚举不支持时读取保留 {label} 拼写", sidecarName, fallbackCandidates[0].Name);
+            var fallbackRead = await RatingSourceReader.ReadAsync(fallback.Photo, null);
+            var fallbackSidecar = fallbackRead.Sources
+                .SingleOrDefault(source => source.Source == XmpRatingSource.Sidecar);
+            c.True($"枚举不支持时读取列出 {label} 来源", fallbackSidecar is not null);
+            c.Equal($"枚举不支持时读取 {label} 星级", 3, fallbackSidecar?.NumericValue ?? -1);
+            c.Equal($"枚举不支持时读取 {label} 真实文件名", sidecarName, fallbackSidecar?.File.Name);
+            c.Equal($"枚举不支持时 XmpRatingReader 读取 {label}", 3,
+                (await XmpRatingReader.ReadSidecarAsync(fallback.Photo))?.Value ?? -1);
+
+            var fallbackImage = new ImageFile(fallback.Photo);
+            var fallbackGroup = PhotoGroupMap.Build([fallbackImage], false, rules).GroupFor(fallbackImage)!;
+            var fallbackResult = await new RatingService().SetRatingAsync(fallbackGroup, 5, safeMode: true);
+            c.Equal($"枚举不支持时写入 {label} 整组拒写", RatingWriteOutcome.RolledBack, fallbackResult.Outcome);
+            c.True($"枚举不支持时写入 {label} 不声称成功", !fallbackResult.IsApplied);
+            c.True($"枚举不支持时写入 {label} 不产生物理修改", !fallbackResult.AnyFileModified);
+            c.Bytes($"枚举不支持时写入 {label} 照片字节不变",
+                fallbackPhotoBefore, await File.ReadAllBytesAsync(fallback.PhotoPhysical));
+            c.Bytes($"枚举不支持时写入 {label} sidecar 字节不变",
+                fallbackSidecarBefore, await File.ReadAllBytesAsync(fallback.SidecarPhysicals[0]));
+            c.Equal($"枚举不支持时写入 {label} 照片仍为 3", 3,
+                (await XmpRatingStoreFactory.Create(new LocalFileRef(fallback.PhotoPhysical)).ReadAsync()).Value);
+            c.Equal($"枚举不支持时写入 {label} sidecar 仍为 3", 3,
+                (await XmpRatingStoreFactory.CreateSidecar(new LocalFileRef(fallback.SidecarPhysicals[0])).ReadAsync()).Value);
+        }
+    }
+
+    private static async Task CheckSidecarAccessFailuresAsync(Checks c, string root)
+    {
+        c.Section("目录访问拒绝或授权撤销时读取/写入不得静默降级");
+        var rules = Rules(("jpg", "JPG", ".jpg"));
+
+        foreach (var (error, label) in new[]
+                 {
+                     (StorageError.AccessDenied, "AccessDenied"),
+                     (StorageError.AccessRevoked, "AccessRevoked"),
+                 })
+        {
+            var denied = CreateCaseSidecarCase(
+                root, "access-" + label.ToLowerInvariant(), "DSC.jpg", ("DSC.XMP", "3"));
+            denied.Folder.EnumerationError = error;
+            var deniedPhotoBefore = await File.ReadAllBytesAsync(denied.PhotoPhysical);
+            var deniedSidecarBefore = await File.ReadAllBytesAsync(denied.SidecarPhysicals[0]);
+
+            var softRead = await RatingSourceReader.ReadAsync(
+                denied.Photo, sidecarIndex: null, throwOnStorageFailure: false);
+            c.Equal($"目录 {label} 宽松读取保留内嵌来源", 3, softRead.Embedded.Value);
+            c.Equal($"目录 {label} 宽松读取列出内嵌与失败 sidecar", 2, softRead.Sources.Count);
+            var deniedSidecar = softRead.Sources
+                .SingleOrDefault(source => source.Source == XmpRatingSource.Sidecar);
+            c.True($"目录 {label} 宽松读取不静默丢失 sidecar 错误", deniedSidecar is not null);
+            c.Equal($"目录 {label} 宽松读取 sidecar 呈现为 Unreadable",
+                XmpRatingState.Unreadable, deniedSidecar?.State ?? XmpRatingState.Missing);
+            c.True($"目录 {label} 宽松读取 Unreadable 带原因",
+                !string.IsNullOrEmpty(deniedSidecar?.Error));
+
+            await c.StorageFailsAsync(
+                $"目录 {label} 严格读取原样上抛存储错误",
+                error,
+                () => RatingSourceReader.ReadAsync(
+                    denied.Photo, sidecarIndex: null, throwOnStorageFailure: true));
+
+            var deniedImage = new ImageFile(denied.Photo);
+            var deniedGroup = PhotoGroupMap.Build([deniedImage], false, rules).GroupFor(deniedImage)!;
+            var deniedResult = await new RatingService().SetRatingAsync(deniedGroup, 5, safeMode: true);
+            c.Equal($"目录 {label} 整组写入拒写", RatingWriteOutcome.RolledBack, deniedResult.Outcome);
+            c.True($"目录 {label} 拒写不声称成功", !deniedResult.IsApplied);
+            c.True($"目录 {label} 拒写不产生物理修改", !deniedResult.AnyFileModified);
+            c.Bytes($"目录 {label} 拒写照片字节不变",
+                deniedPhotoBefore, await File.ReadAllBytesAsync(denied.PhotoPhysical));
+            c.Bytes($"目录 {label} 拒写 sidecar 字节不变",
+                deniedSidecarBefore, await File.ReadAllBytesAsync(denied.SidecarPhysicals[0]));
+            c.Equal($"目录 {label} 拒写照片仍为 3", 3,
+                (await XmpRatingStoreFactory.Create(new LocalFileRef(denied.PhotoPhysical)).ReadAsync()).Value);
+            c.Equal($"目录 {label} 拒写 sidecar 仍为 3", 3,
+                (await XmpRatingStoreFactory.CreateSidecar(
+                    new LocalFileRef(denied.SidecarPhysicals[0])).ReadAsync()).Value);
+        }
+    }
+
+    private static async Task CheckOpaqueSidecarParentAsync(Checks c, string root)
+    {
+        c.Section("不透明文档 ID 目录的直接父目录传播与独立引用不猜测树根");
+        var rules = Rules(("jpg", "JPG", ".jpg"));
+
+        // 1) 由不透明 ID 目录产出的照片携带已知直接父目录：整组写入同时更新照片与 sidecar。
+        var directory = Path.Combine(root, "opaque-parent");
+        Directory.CreateDirectory(directory);
+        var photoPhysical = Path.Combine(directory, "opaque-photo.jpg");
+        File.Copy("Fixtures/jpeg/color-srgb.jpg", photoPhysical, overwrite: true);
+        var sidecarPhysical = Path.Combine(directory, "opaque-sidecar.xmp");
+        File.WriteAllBytes(sidecarPhysical, Sidecar("3"));
+
+        var opaqueFolder = new StrictCaseFolderRef(
+            "opaque-folder", StorageItemId.FromProvider("provider", "opaque-folder"));
+        var photo = new CaseFileRef(
+            new LocalFileRef(photoPhysical),
+            opaqueFolder,
+            "DSC.jpg",
+            StorageItemId.FromProvider("provider", "opaque-folder/opaque-child-1"));
+        var sidecar = new CaseFileRef(
+            new LocalFileRef(sidecarPhysical),
+            opaqueFolder,
+            "DSC.XMP",
+            StorageItemId.FromProvider("provider", "opaque-folder/opaque-child-2"));
+        opaqueFolder.Add(photo);
+        opaqueFolder.Add(sidecar);
+
+        var discovered = await RatingSourceReader.FindSidecarsAsync(photo);
+        c.Equal("不透明目录已知父目录发现 sidecar", 1, discovered.Count);
+        c.SameId("不透明目录 sidecar 按 StorageId 保留", sidecar.StorageId, discovered[0].StorageId);
+        c.Equal("不透明目录 sidecar 保留真实拼写", "DSC.XMP", discovered[0].Name);
+
+        var image = new ImageFile(photo);
+        var group = PhotoGroupMap.Build([image], false, rules).GroupFor(image)!;
+        var result = await new RatingService().SetRatingAsync(group, 5, safeMode: true);
+        c.Equal("不透明目录已知父目录整组写入 Applied", RatingWriteOutcome.Applied, result.Outcome);
+        c.Equal("不透明目录照片写后为 5", 5,
+            (await XmpRatingStoreFactory.Create(new LocalFileRef(photoPhysical)).ReadAsync()).Value);
+        c.Equal("不透明目录 sidecar 写后为 5", 5,
+            (await XmpRatingStoreFactory.CreateSidecar(new LocalFileRef(sidecarPhysical)).ReadAsync()).Value);
+        c.True("不透明目录 sidecar 被标记为已写来源",
+            result.Files.SelectMany(file => file.Sources).Any(source =>
+                source.Source == XmpRatingSource.Sidecar
+                && source.Written
+                && source.File.Name == "DSC.XMP"));
+
+        // 2) 独立不透明 ID 文件返回 null 父目录：即便树根存在同名 sidecar，也不得猜测树根去发现或写入。
+        var independentDirectory = Path.Combine(root, "opaque-independent");
+        Directory.CreateDirectory(independentDirectory);
+        var independentPhotoPhysical = Path.Combine(independentDirectory, "opaque-photo.jpg");
+        File.Copy("Fixtures/jpeg/color-srgb.jpg", independentPhotoPhysical, overwrite: true);
+        var independentSidecarPhysical = Path.Combine(independentDirectory, "opaque-sidecar.xmp");
+        File.WriteAllBytes(independentSidecarPhysical, Sidecar("3"));
+        var independentFolder = new StrictCaseFolderRef(
+            "opaque-root", StorageItemId.FromProvider("provider", "opaque-root"));
+        var independentSidecar = new CaseFileRef(
+            new LocalFileRef(independentSidecarPhysical),
+            independentFolder,
+            "DSC.XMP",
+            StorageItemId.FromProvider("provider", "opaque-root/opaque-child-2"));
+        var independentPhoto = new CaseFileRef(
+            new LocalFileRef(independentPhotoPhysical),
+            parent: null,
+            "DSC.jpg",
+            StorageItemId.FromProvider("provider", "opaque-root/opaque-child-1"));
+        independentFolder.Add(independentSidecar);
+        independentFolder.Add(independentPhoto);
+
+        var independentCandidates = await RatingSourceReader.FindSidecarsAsync(independentPhoto);
+        c.Equal("独立不透明文件无父目录时不猜测发现 sidecar", 0, independentCandidates.Count);
+        var independentRead = await RatingSourceReader.ReadAsync(independentPhoto, null);
+        c.Equal("独立不透明文件读取只含内嵌来源", 1, independentRead.Sources.Count);
+        var independentImage = new ImageFile(independentPhoto);
+        var independentGroup = PhotoGroupMap.Build([independentImage], false, rules).GroupFor(independentImage)!;
+        var independentResult = await new RatingService().SetRatingAsync(independentGroup, 5, safeMode: true);
+        c.Equal("独立不透明文件仅写内嵌来源 Applied", RatingWriteOutcome.Applied, independentResult.Outcome);
+        c.True("独立不透明文件只写内嵌来源",
+            independentResult.Files.SelectMany(file => file.Sources)
+                .All(source => source.Source == XmpRatingSource.Embedded));
+        c.Equal("独立不透明文件照片写后为 5", 5,
+            (await XmpRatingStoreFactory.Create(new LocalFileRef(independentPhotoPhysical)).ReadAsync()).Value);
+        c.Equal("独立不透明文件不猜测树根 sidecar 仍为 3", 3,
+            (await XmpRatingStoreFactory.CreateSidecar(
+                new LocalFileRef(independentSidecarPhysical)).ReadAsync()).Value);
+    }
+
+    private static async Task CheckAmbiguousSidecarsAsync(Checks c, string root)
+    {
+        c.Section("多个无法唯一归属的 XMP sidecar 候选整组拒写");
+        var rules = Rules(("jpg", "JPG", ".jpg"));
+
+        // 1) 同时存在 DSC.xmp 与 DSC.XMP：大小写扩展名双候选。
+        var dual = CreateCaseSidecarCase(root, "dual-case", "DSC.jpg", ("DSC.xmp", "3"), ("DSC.XMP", "3"));
+        var dualPhotoBytes = await File.ReadAllBytesAsync(dual.PhotoPhysical);
+        var dualSidecarABytes = await File.ReadAllBytesAsync(dual.SidecarPhysicals[0]);
+        var dualSidecarBBytes = await File.ReadAllBytesAsync(dual.SidecarPhysicals[1]);
+        var dualCandidates = await RatingSourceReader.FindSidecarsAsync(dual.Photo);
+        c.Equal("大小写双 sidecar 都被发现", 2, dualCandidates.Count);
+        var dualRead = await RatingSourceReader.ReadAsync(dual.Photo, null);
+        c.Equal("歧义读取不静默丢弃任一 sidecar 来源", 3, dualRead.Sources.Count);
+        var dualSnapshot = await XmpRatingReader.ReadSidecarAsync(dual.Photo);
+        c.Equal("歧义 sidecar 读取为 Conflict", XmpRatingState.Conflict,
+            dualSnapshot?.State ?? XmpRatingState.Missing);
+        var dualIndex = new RatingSidecarIndex();
+        c.True("歧义候选一注册成功", dualIndex.Register(dual.Sidecars[0]));
+        c.True("歧义候选二注册成功", dualIndex.Register(dual.Sidecars[1]));
+        c.Equal("索引保留两个候选条目", 2, dualIndex.Count);
+        c.True("索引 Find 不猜测挑选歧义候选", dualIndex.Find("DSC.jpg") is null);
+        c.Equal("索引 FindAll 返回全部候选", 2, dualIndex.FindAll("DSC.jpg").Count);
+        var dualIndexRead = await RatingSourceReader.ReadAsync(dual.Photo, dualIndex);
+        c.Equal("歧义索引读取仍列出全部 sidecar 来源", 3, dualIndexRead.Sources.Count);
+        var dualImage = new ImageFile(dual.Photo);
+        var dualGroup = PhotoGroupMap.Build([dualImage], false, rules).GroupFor(dualImage)!;
+        var dualResult = await new RatingService().SetRatingAsync(dualGroup, 4, safeMode: true);
+        c.Equal("大小写双 sidecar 整组拒写", RatingWriteOutcome.RolledBack, dualResult.Outcome);
+        c.True("歧义拒写不产生物理修改", !dualResult.AnyFileModified);
+        c.Bytes("歧义拒写照片不变", dualPhotoBytes, await File.ReadAllBytesAsync(dual.PhotoPhysical));
+        c.Bytes("歧义拒写 DSC.xmp 不变", dualSidecarABytes, await File.ReadAllBytesAsync(dual.SidecarPhysicals[0]));
+        c.Bytes("歧义拒写 DSC.XMP 不变", dualSidecarBBytes, await File.ReadAllBytesAsync(dual.SidecarPhysicals[1]));
+        c.True("歧义拒写原因明确",
+            dualResult.FailureReason?.Contains(Strings.Reason.SidecarAmbiguous, StringComparison.Ordinal) == true);
+
+        // 2) 同名 DSC.xmp 但不同 StorageId 的两个候选。
+        var duplicateName = CreateCaseSidecarCase(
+            root, "dual-name", "DSC.jpg", ("DSC.xmp", "3"), ("DSC.xmp", "3"));
+        var duplicatePhotoBytes = await File.ReadAllBytesAsync(duplicateName.PhotoPhysical);
+        var duplicateABytes = await File.ReadAllBytesAsync(duplicateName.SidecarPhysicals[0]);
+        var duplicateBBytes = await File.ReadAllBytesAsync(duplicateName.SidecarPhysicals[1]);
+        var duplicateCandidates = await RatingSourceReader.FindSidecarsAsync(duplicateName.Photo);
+        c.Equal("同名不同 StorageId 的 sidecar 按 StorageId 保留两个", 2, duplicateCandidates.Count);
+        var duplicateIndex = new RatingSidecarIndex();
+        duplicateIndex.Register(duplicateName.Sidecars[0]);
+        duplicateIndex.Register(duplicateName.Sidecars[1]);
+        c.Equal("索引按 StorageId 保留同名候选", 2, duplicateIndex.Count);
+        c.True("同名不同 StorageId 歧义时 Find 不挑选", duplicateIndex.Find("DSC.jpg") is null);
+        var duplicateImage = new ImageFile(duplicateName.Photo);
+        var duplicateGroup = PhotoGroupMap.Build([duplicateImage], false, rules).GroupFor(duplicateImage)!;
+        var duplicateResult = await new RatingService().SetRatingAsync(duplicateGroup, 4, safeMode: false);
+        c.Equal("同名不同 StorageId 歧义整组拒写", RatingWriteOutcome.RolledBack, duplicateResult.Outcome);
+        c.True("同名不同 StorageId 拒写不产生物理修改", !duplicateResult.AnyFileModified);
+        c.Bytes("同名歧义拒写照片不变", duplicatePhotoBytes, await File.ReadAllBytesAsync(duplicateName.PhotoPhysical));
+        c.Bytes("同名歧义拒写 sidecar 一不变", duplicateABytes,
+            await File.ReadAllBytesAsync(duplicateName.SidecarPhysicals[0]));
+        c.Bytes("同名歧义拒写 sidecar 二不变", duplicateBBytes,
+            await File.ReadAllBytesAsync(duplicateName.SidecarPhysicals[1]));
+        c.True("同名歧义拒写原因明确",
+            duplicateResult.FailureReason?.Contains(Strings.Reason.SidecarAmbiguous, StringComparison.Ordinal) == true);
+    }
+
+    private static async Task CheckUppercaseSidecarFailuresAsync(Checks c, string root)
+    {
+        c.Section("大写 .XMP 只读或写入前消失不得假成功");
+        var rules = Rules(("jpg", "JPG", ".jpg"));
+
+        // 1) 只读 .XMP：预检失败整组零修改。
+        var readOnly = CreateCaseSidecarCase(root, "upper-readonly", "DSC.jpg", ("DSC.XMP", "3"));
+        var readOnlyPhotoBytes = await File.ReadAllBytesAsync(readOnly.PhotoPhysical);
+        var readOnlySidecarBytes = await File.ReadAllBytesAsync(readOnly.SidecarPhysicals[0]);
+        SetReadOnly(readOnly.SidecarPhysicals[0], readOnly: true);
+        try
+        {
+            var image = new ImageFile(readOnly.Photo);
+            var group = PhotoGroupMap.Build([image], false, rules).GroupFor(image)!;
+            var result = await new RatingService().SetRatingAsync(group, 4, safeMode: false);
+            c.Equal("只读 .XMP 整组失败", RatingWriteOutcome.RolledBack, result.Outcome);
+            c.True("只读 .XMP 不返回 Applied/NoChange", !result.IsApplied);
+            c.True("只读 .XMP 不产生物理修改", !result.AnyFileModified);
+            c.Bytes("只读 .XMP 失败后照片不变",
+                readOnlyPhotoBytes, await File.ReadAllBytesAsync(readOnly.PhotoPhysical));
+            c.Bytes("只读 .XMP 失败后 sidecar 不变",
+                readOnlySidecarBytes, await File.ReadAllBytesAsync(readOnly.SidecarPhysicals[0]));
+            c.True("只读 .XMP 失败原因指明写入前检查",
+                result.FailureReason?.Contains("写入前检查", StringComparison.Ordinal) == true);
+        }
+        finally
+        {
+            SetReadOnly(readOnly.SidecarPhysicals[0], readOnly: false);
+        }
+
+        // 2) .XMP 在预检之后、提交之前消失：不得假成功，已写来源按安全模式回滚。
+        var vanished = CreateCaseSidecarCase(root, "upper-vanished", "DSC.jpg", ("DSC.XMP", "3"));
+        var vanishedPhotoBytes = await File.ReadAllBytesAsync(vanished.PhotoPhysical);
+        var vanishService = new RatingService
+        {
+            BeforeFirstCommitForTest = () =>
+            {
+                File.Delete(vanished.SidecarPhysicals[0]);
+                return Task.CompletedTask;
+            },
+        };
+        var vanishedImage = new ImageFile(vanished.Photo);
+        var vanishedGroup = PhotoGroupMap.Build([vanishedImage], false, rules).GroupFor(vanishedImage)!;
+        var vanishedResult = await vanishService.SetRatingAsync(vanishedGroup, 4, safeMode: true);
+        c.Equal(".XMP 写入前消失时不返回成功", RatingWriteOutcome.RolledBack, vanishedResult.Outcome);
+        c.True(".XMP 写入前消失时不声称成功", !vanishedResult.IsApplied);
+        c.Bytes(".XMP 写入前消失时照片恢复原字节",
+            vanishedPhotoBytes, await File.ReadAllBytesAsync(vanished.PhotoPhysical));
+        c.True(".XMP 写入前消失后不重新创建 sidecar", !File.Exists(vanished.SidecarPhysicals[0]));
+        c.True(".XMP 写入前消失有明确失败原因", !string.IsNullOrEmpty(vanishedResult.FailureReason));
+    }
+
+    private static void SetReadOnly(string path, bool readOnly)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            File.SetAttributes(path, readOnly ? FileAttributes.ReadOnly : FileAttributes.Normal);
+            return;
+        }
+
+        File.SetUnixFileMode(path, readOnly ? UnixFileMode.UserRead : UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+
+    private static CaseSidecarCase CreateCaseSidecarCase(
+        string root,
+        string name,
+        string photoName,
+        params (string Name, string Rating)[] sidecars)
+    {
+        var directory = Path.Combine(root, name);
+        Directory.CreateDirectory(directory);
+        var photoPhysical = Path.Combine(directory, name + "-photo" + Path.GetExtension(photoName));
+        File.Copy("Fixtures/jpeg/color-srgb.jpg", photoPhysical, overwrite: true);
+        var folder = new StrictCaseFolderRef(name, StorageItemId.FromProvider("case-folder", name));
+        var photo = new CaseFileRef(
+            new LocalFileRef(photoPhysical),
+            folder,
+            photoName,
+            StorageItemId.FromProvider("case", $"{name}/{photoName}"));
+        folder.Add(photo);
+        var sidecarRefs = new List<CaseFileRef>();
+        var sidecarPhysicals = new List<string>();
+        for (var index = 0; index < sidecars.Length; index++)
+        {
+            var (sidecarName, rating) = sidecars[index];
+            var sidecarPhysical = Path.Combine(directory, $"{name}-sidecar-{index}.xmp");
+            File.WriteAllBytes(sidecarPhysical, Sidecar(rating));
+            var sidecar = new CaseFileRef(
+                new LocalFileRef(sidecarPhysical),
+                folder,
+                sidecarName,
+                StorageItemId.FromProvider("case", $"{name}/sidecar-{index}/{sidecarName}"));
+            folder.Add(sidecar);
+            sidecarRefs.Add(sidecar);
+            sidecarPhysicals.Add(sidecarPhysical);
+        }
+
+        return new CaseSidecarCase(folder, photo, sidecarRefs, photoPhysical, sidecarPhysicals);
+    }
+
+    private static bool JpegMinimalRatingEdit(byte[] before, byte[] after, int expected)
+    {
+        if (before.Length != after.Length) return false;
+        var (beforeOffset, beforeLength) = FindCanonicalXmpSegment(before);
+        var (afterOffset, afterLength) = FindCanonicalXmpSegment(after);
+        if (beforeOffset != afterOffset || beforeLength != afterLength) return false;
+        if (!before.AsSpan(0, beforeOffset).SequenceEqual(after.AsSpan(0, afterOffset))) return false;
+        if (!before.AsSpan(beforeOffset + beforeLength).SequenceEqual(after.AsSpan(afterOffset + afterLength)))
+            return false;
+        return OutsideRatingValueEquals(
+            ExtractJpegPacket(before, beforeOffset, beforeLength),
+            ExtractJpegPacket(after, afterOffset, afterLength),
+            expected);
+    }
+
+    private static byte[] ExtractJpegPacket(byte[] jpeg, int offset, int length)
+    {
+        const int headerLength = 4 + 29; // marker + length + canonical XMP identifier
+        if (length < headerLength) throw new InvalidOperationException("JPEG canonical XMP 段过短");
+        return jpeg.AsSpan(offset + headerLength, length - headerLength).ToArray();
+    }
+
+    private static bool OutsideRatingValueEquals(byte[] before, byte[] after, int expected)
+    {
+        if (before.Length != after.Length) return false;
+        if (!XmpRatingSpanLocator.TryLocate(before, out var span, out _)) return false;
+        var expectedBytes = Encoding.ASCII.GetBytes(expected.ToString(CultureInfo.InvariantCulture));
+        if (span.ValueOffset < 0 || span.ValueOffset + span.ValueLength > before.Length) return false;
+        if (span.ValueLength != expectedBytes.Length) return false;
+        if (!after.AsSpan(span.ValueOffset, span.ValueLength).SequenceEqual(expectedBytes)) return false;
+        return before.AsSpan(0, span.ValueOffset).SequenceEqual(after.AsSpan(0, span.ValueOffset))
+            && before.AsSpan(span.ValueOffset + span.ValueLength)
+                .SequenceEqual(after.AsSpan(span.ValueOffset + span.ValueLength));
+    }
+
+    private sealed record CaseSidecarCase(
+        StrictCaseFolderRef Folder,
+        CaseFileRef Photo,
+        IReadOnlyList<CaseFileRef> Sidecars,
+        string PhotoPhysical,
+        IReadOnlyList<string> SidecarPhysicals);
+
+    /// <summary>大小写敏感目录替身：严格按 Ordinal 匹配查找，可注入枚举不支持或指定存储错误。</summary>
+    private sealed class StrictCaseFolderRef : IFolderRef
+    {
+        private readonly List<IFileRef> _files = [];
+
+        public StrictCaseFolderRef(string name, StorageItemId storageId)
+        {
+            Name = name;
+            StorageId = storageId;
+            Path = new Uri($"case-folder://{Uri.EscapeDataString(name)}");
+        }
+
+        public string Name { get; }
+        public Uri Path { get; }
+        public StorageItemId StorageId { get; }
+        public StorageCapabilities Capabilities => StorageCapabilities.Local;
+        public StorageProfile Profile => StorageProfile.LocalFast;
+        public string? TryGetLocalPath() => null;
+
+        public bool EnumerationUnsupported { get; set; }
+
+        public StorageError? EnumerationError { get; set; }
+
+        public void Add(IFileRef file) => _files.Add(file);
+
+        public async IAsyncEnumerable<IStorageItemRef> GetItemsAsync(
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            if (EnumerationError is { } error)
+                throw new StorageException(error, $"注入目录枚举错误：{error}");
+            if (EnumerationUnsupported)
+                throw new StorageException(StorageError.Unsupported, "注入目录不支持枚举");
+            await Task.Yield();
+            foreach (var file in _files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return file;
+            }
+        }
+
+        public Task<IFileRef?> FindFileAsync(string name, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var file in _files)
+            {
+                if (string.Equals(file.Name, name, StringComparison.Ordinal))
+                    return Task.FromResult<IFileRef?>(file);
+            }
+
+            return Task.FromResult<IFileRef?>(null);
+        }
+    }
+
+    /// <summary>以真实本地文件承载、但暴露虚拟大小写名称与独立 StorageId 的文件替身。</summary>
+    private sealed class CaseFileRef : IFileRef
+    {
+        private readonly IFileRef _inner;
+        private readonly IFolderRef? _parent;
+
+        public CaseFileRef(IFileRef inner, IFolderRef? parent, string name, StorageItemId storageId)
+        {
+            _inner = inner;
+            _parent = parent;
+            Name = name;
+            StorageId = storageId;
+        }
+
+        public string Name { get; }
+        public Uri Path => _inner.Path;
+        public StorageItemId StorageId { get; }
+        public StorageCapabilities Capabilities => _inner.Capabilities;
+        public StorageProfile Profile => _inner.Profile;
+        public string? TryGetLocalPath() => null;
+
+        public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() =>
+            _inner.TryGetEnumeratedBasicProperties();
+
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default) =>
+            _inner.OpenReadAsync(cancellationToken);
+
+        public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default) =>
+            _inner.GetBasicPropertiesAsync(cancellationToken);
+
+        public Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IFolderRef?>(_parent);
+
+        public Task<IStorageRandomAccessSession> OpenRandomAccessAsync(
+            StorageAccessMode mode,
+            CancellationToken cancellationToken = default) =>
+            _inner.OpenRandomAccessAsync(mode, cancellationToken);
+
+        public Task AtomicWriteAsync(
+            Func<Stream, CancellationToken, Task> writeAsync,
+            StorageRevision? expectedRevision = null,
+            CancellationToken cancellationToken = default) =>
+            _inner.AtomicWriteAsync(writeAsync, expectedRevision, cancellationToken);
+
+        public Task DeleteAsync(CancellationToken cancellationToken = default) =>
+            _inner.DeleteAsync(cancellationToken);
     }
 
     // ---------------------------------------------------------------- 缺 Rating 的结构化插入

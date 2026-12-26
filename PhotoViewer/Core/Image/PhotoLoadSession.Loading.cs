@@ -24,6 +24,8 @@ public sealed partial class PhotoLoadSession
     /// <param name="cancellationToken">本代际的取消令牌。</param>
     private async Task LoadQuickPreviewAsync(IQuickPreviewDecoder decoder, IFileRef file, int generation, CancellationToken cancellationToken)
     {
+        long storageEpoch = BitmapLoader.GetStorageEpoch(file.StorageId.Value);
+        StorageRevision? shownRevision = ResolveEnumeratedRevision(file);
         DecodedImage? image = null;
         DecodedImage? precomputedEnhanced = null;
         bool enhanceFailed = false;
@@ -46,12 +48,17 @@ public sealed partial class PhotoLoadSession
                 {
                     return;
                 }
+                if (BitmapLoader.GetStorageEpoch(file.StorageId.Value) != storageEpoch)
+                {
+                    RestartStaleEpochLoad(file);
+                    return;
+                }
                 var preview = image;
                 var enhanced = precomputedEnhanced;
                 image = null;
                 precomputedEnhanced = null;
                 Replace(preview, proxy: true, substitute: true, precomputedEnhanced: enhanced,
-                    skipEnhance: enhanceFailed);
+                    skipEnhance: enhanceFailed, storageEpoch: storageEpoch, shownRevision: shownRevision);
             }).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -99,6 +106,9 @@ public sealed partial class PhotoLoadSession
     private async Task LoadAsync(IFileRef file, int generation, DecodeSizeHint hint, CancellationToken cancellationToken, bool initial = false)
     {
         bool proxyRequested = hint.Class == ImageSizeClass.Proxy;
+        long startEpoch = BitmapLoader.GetStorageEpoch(file.StorageId.Value);
+        long storageEpoch = startEpoch;
+        StorageRevision? storageRevision = null;
         DecodedImage? image = null;
         DecodedImage? precomputedEnhanced = null;
         bool enhanceFailed = false;
@@ -108,6 +118,15 @@ public sealed partial class PhotoLoadSession
                 image = proxyRequested
                     ? await BitmapLoader.GetBitmapAsync(file, hint, DecodePriority.P0_Current, cancellationToken).ConfigureAwait(false)
                     : await BitmapLoader.GetBitmapAsync(file, DecodePriority.P0_Current, cancellationToken).ConfigureAwait(false);
+            if (image != null)
+            {
+                // 以实际返回产物所属代际为基线：GetBitmapAsync 命中缓存前可能先按新修订推进了代际。
+                storageEpoch = BitmapLoader.GetStorageEpoch(file.StorageId.Value);
+                // 像素与修订绑定在缓存条目上：解码完成后若发生外部替换，展示修订必须保持产物所属修订，
+                // 不得回读已被替换的新磁盘修订盖到旧像素上；仅无缓存记录（合成条目）时才回退读取。
+                storageRevision = BitmapLoader.GetCachedContentRevision(file.StorageId.Value, image)
+                    ?? await ResolveRevisionAsync(file, cancellationToken).ConfigureAwait(false);
+            }
             // 增强在同一个后台线程算完再回 UI 提交：缓存未命中的切图与代理→Full 热替换都不会先闪一帧原片。
             if (image != null && !cancellationToken.IsCancellationRequested && Volatile.Read(ref _enhanceRequested)
                 && !HasCachedEnhancementFor(image))
@@ -138,6 +157,12 @@ public sealed partial class PhotoLoadSession
             {
                 // 代际失效或已取消：所有权留在方法内，由 finally 归还已解好的图与中间增强结果。
                 if (generation != _requestGeneration || cancellationToken.IsCancellationRequested) return;
+                if (BitmapLoader.GetStorageEpoch(file.StorageId.Value) != storageEpoch)
+                {
+                    // 旧代际产物（含增强）不得上屏：丢弃并立即在新代际上重载当前图。
+                    RestartStaleEpochLoad(file);
+                    return;
+                }
                 if (initial) _initialLoading = false;
                 if (!proxyRequested) _fullLoading = false;
                 // 真产物永远替换顶替预览：顶替只补空窗，不代表本次解码已有结果，也不参与"小代理不得覆盖大代理"的比较。
@@ -165,14 +190,16 @@ public sealed partial class PhotoLoadSession
                 {
                     var enhanced = precomputedEnhanced;
                     precomputedEnhanced = null;
-                    Replace(decoded, proxy, precomputedEnhanced: enhanced);
+                    Replace(decoded, proxy, precomputedEnhanced: enhanced,
+                        storageEpoch: storageEpoch, shownRevision: storageRevision);
                 }
                 else
                 {
                     // 增强已关闭/中途取消/失败：直接提交原片（不丢弃已解好的图），仅失败不自动重试（IMAGE-07）。
                     ReleaseEnhancedResult(precomputedEnhanced);
                     precomputedEnhanced = null;
-                    Replace(decoded, proxy, skipEnhance: enhanceFailed);
+                    Replace(decoded, proxy, skipEnhance: enhanceFailed,
+                        storageEpoch: storageEpoch, shownRevision: storageRevision);
                 }
                 // 首次代理解码期间视口可能已要求 Full（放大/分析栏可见）；当时不并发解，等真代理上屏后补一次。
                 if (initial && proxy && _needsFull && !_fullLoading && !_fullFailed)
@@ -191,6 +218,11 @@ public sealed partial class PhotoLoadSession
                 await UiDispatcher.InvokeAsync(() =>
                 {
                     if (generation != _requestGeneration || cancellationToken.IsCancellationRequested) return;
+                    if (BitmapLoader.GetStorageEpoch(file.StorageId.Value) != storageEpoch)
+                    {
+                        RestartStaleEpochLoad(file);
+                        return;
+                    }
                     _fullLoading = false;
                     if (initial) _initialLoading = false;
                     // 真解码被中断且屏上只有顶替预览时，顶替不得冒充成功（STATE-02）。
@@ -209,6 +241,11 @@ public sealed partial class PhotoLoadSession
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (generation != _requestGeneration || cancellationToken.IsCancellationRequested) return;
+                if (BitmapLoader.GetStorageEpoch(file.StorageId.Value) != storageEpoch)
+                {
+                    RestartStaleEpochLoad(file);
+                    return;
+                }
                 _fullLoading = false;
                 if (initial) _initialLoading = false;
                 if (initial && IsSubstitute) Replace(null, false);

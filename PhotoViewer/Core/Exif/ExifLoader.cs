@@ -131,7 +131,7 @@ public static class ExifLoader
             {
                 exifData.Identity = new PhotoIdentityProbe(
                     captureWallTime: exifData.DateTimeOriginal,
-                    originalStem: file.Name);
+                    originalStem: PhotoIdentityProbe.StemFromFileName(file.Name));
             }
 
             return exifData;
@@ -182,8 +182,9 @@ public static class ExifLoader
         // 协议源等禁止全目录扫流的介质：枚举阶段已携带可信元数据，零开流直接组探针。
         if (TryBuildPrefetchedSummary(file, out var metadata) is { } prefetched)
         {
-            var identity = metadata?.ToIdentityProbe(file.Name)
-                ?? new PhotoIdentityProbe(originalStem: file.Name);
+            var stem = PhotoIdentityProbe.StemFromFileName(file.Name);
+            var identity = metadata?.ToIdentityProbe(stem ?? string.Empty)
+                ?? new PhotoIdentityProbe(originalStem: stem);
             return new PhotoIdentityProbeResult(identity.CaptureWallTime, identity, prefetched.Embedded);
         }
 
@@ -270,11 +271,12 @@ public static class ExifLoader
         metadata = provider.TryGetPrefetchedMetadata();
 
         var rating = ProtocolRatingSnapshot(metadata?.ProtocolRating);
+        var stem = PhotoIdentityProbe.StemFromFileName(file.Name);
         return new PhotoSummaryMetadata(
             metadata?.CaptureWallTime,
             rating,
             [new RatingSourceState(XmpRatingSource.Protocol, file, rating)],
-            metadata?.ToIdentityProbe(file.Name) ?? new PhotoIdentityProbe(originalStem: file.Name));
+            metadata?.ToIdentityProbe(stem ?? string.Empty) ?? new PhotoIdentityProbe(originalStem: stem));
     }
 
     /// <summary>协议枚举读数 → 协议来源评分快照；缺失按 Missing，拒绝标记按 -1。</summary>
@@ -357,7 +359,9 @@ public static class ExifLoader
             {
                 // 可选身份标签解析失败不覆盖已读到的拍摄时间，也不影响评分。
                 Log.LogWarning(exception, "Failed to read capture identity ({FileStorageIdValue})", file.StorageId.Value);
-                identity = new PhotoIdentityProbe(captureWallTime: captureDate, originalStem: file.Name);
+                identity = new PhotoIdentityProbe(
+                    captureWallTime: captureDate,
+                    originalStem: PhotoIdentityProbe.StemFromFileName(file.Name));
             }
 
             embedded = XmpRatingReader.ReadDirectories(directories.OfType<XmpDirectory>());
@@ -455,7 +459,7 @@ public static class ExifLoader
             captureWallTime: ReadCaptureDate(subIfd),
             captureTzOffset: offsetTimeOriginal,
             captureSubSec: subSec,
-            originalStem: fileName,
+            originalStem: PhotoIdentityProbe.StemFromFileName(fileName),
             cameraMake: cameraMake,
             cameraModel: cameraModel,
             cameraSerial: cameraSerial,

@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Diagnostics;
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Decoding;
@@ -17,6 +19,10 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
 {
     private static readonly ILogger Log = AppLog.For<PhotoLoadSession>();
 
+    // 修订快照轻量锁：后台评分协调器经 TryGetRevisionFor / RecordSelfMetadataWrite 读取修订，
+    // 所有相关字段写入都在此锁内完成，避免后台看到半更新状态。
+    private readonly object _revisionGate = new();
+    private readonly HashSet<string> _trackedStoragePaths = new(StringComparer.Ordinal);
     private IFileRef? _file;
     // 已提交上屏的文件引用：只在 Replace(...) 真正换屏时同步，用于区分"新图已上屏"与"仍显示上一张"。
     private IFileRef? _displayedFile;
@@ -25,6 +31,13 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
     // 内部请求代际：每次真正换文件或刷新时递增，作废旧代际的异步加载与增强任务；对外只暴露已提交的代际。
     private int _requestGeneration;
     private int _generation;
+    private int _switchSequence;
+    private long _displayedStorageEpoch;
+    private StorageRevision? _displayedRevision;
+    private long _requestStorageEpoch;
+    private StorageRevision? _requestRevision;
+    private bool _preserveGenerationInRequest;
+    private bool _applyingSetFile;
     private ProxyFitBox _proxyFitBox;
     private bool _needsFull;
     private bool _fullLoading;
@@ -81,16 +94,37 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
     /// </summary>
     public int Generation => _generation;
 
+    /// <summary>当前上屏内容对应的文件修订快照（未观察到或已清空为 null）。</summary>
+    public StorageRevision? DisplayedRevision
+    {
+        get { lock (_revisionGate) return _displayedRevision; }
+    }
+
     /// <summary>
     /// 当前文件是否已真正上屏（缓存命中等待增强期间为 false，消费方不得把上一张当成本次结果）。
     /// </summary>
-    public bool IsCurrentFileDisplayed => _file != null && _displayedFile != null
-        && _displayedFile.StorageId == _file.StorageId && _image != null;
+    public bool IsCurrentFileDisplayed
+    {
+        get
+        {
+            lock (_revisionGate)
+            {
+                return _file != null && _displayedFile != null
+                    && _displayedFile.StorageId == _file.StorageId && _image != null;
+            }
+        }
+    }
 
     /// <summary>指定文件是否已真正上屏。</summary>
     /// <param name="file">待检查的文件引用。</param>
-    public bool IsDisplaying(IFileRef? file) => file != null && _displayedFile != null
-        && _displayedFile.StorageId == file.StorageId && _image != null;
+    public bool IsDisplaying(IFileRef? file)
+    {
+        if (file == null) return false;
+        lock (_revisionGate)
+        {
+            return _displayedFile != null && _displayedFile.StorageId == file.StorageId && _image != null;
+        }
+    }
 
     /// <summary>指定文件已上屏时的展示图；尚未上屏返回 null（租约仍归会话，外部不能归还）。</summary>
     /// <param name="file">待检查的文件引用。</param>
@@ -112,7 +146,12 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
     }
 
     /// <summary>构造并登记为内存客户端：压力到 Warning 时自动关闭增强并释放增强图。</summary>
-    public PhotoLoadSession() => MemoryGovernor.Register(this);
+    public PhotoLoadSession()
+    {
+        MemoryGovernor.Register(this);
+        BitmapLoader.StorageInvalidated += OnBitmapStorageInvalidated;
+        BitmapLoader.RegisterDisplaySession(this);
+    }
 
     private bool _storageUnavailable;
     private bool _refreshAfterReopen;
@@ -148,12 +187,41 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
     {
         bool refresh = _refreshAfterReopen;
         _refreshAfterReopen = false;
-        if (!refresh && file != null && _file != null && _file.StorageId == file.StorageId
-            && (_image != null || _pendingSource != null) && string.IsNullOrEmpty(Error))
+        long currentEpoch = file != null ? BitmapLoader.GetStorageEpoch(file.StorageId.Value) : 0;
+        bool sameStorage;
+        bool hasDisplayed;
+        bool inPlaceReloadInFlight;
+        bool canShortCircuit;
+        bool clearEnhanced;
+        lock (_revisionGate)
         {
-            _file = file;
+            sameStorage = file != null && _file != null && _file.StorageId == file.StorageId;
+            hasDisplayed = (_image != null || _pendingSource != null) && string.IsNullOrEmpty(Error);
+            inPlaceReloadInFlight = sameStorage && _preserveGenerationInRequest
+                && _requestStorageEpoch == currentEpoch && string.IsNullOrEmpty(Error);
+            canShortCircuit = !refresh && sameStorage && string.IsNullOrEmpty(Error)
+                && ((currentEpoch == _displayedStorageEpoch && (_image != null || _pendingSource != null))
+                    || inPlaceReloadInFlight);
+            clearEnhanced = sameStorage && currentEpoch != _displayedStorageEpoch;
+        }
+        if (canShortCircuit)
+        {
+            lock (_revisionGate) _file = file;
+            UpdateTrackedSessionPaths();
             return;
         }
+        // 同一存储身份的刷新/外部修订重载保留展示代际（视口不变）；错误/空态重试仍按原语义推进代际。
+        bool preserveGeneration = sameStorage && (hasDisplayed || inPlaceReloadInFlight);
+        ApplyFileSwitch(file, preserveGeneration, clearEnhanced);
+    }
+
+    /// <summary>
+    /// 外部修订/显式刷新触发的同身份原地重载：推进内部请求代际作废旧解码与增强，但保留对外展示代际。
+    /// </summary>
+    private void ApplyFileSwitch(IFileRef? file, bool preserveGeneration, bool clearEnhancedCache)
+    {
+        _preserveGenerationInRequest = preserveGeneration;
+        if (!preserveGeneration) _switchSequence++;
         _requestGeneration++;
         _cancellation.Cancel();
         _cancellation.Dispose();
@@ -162,7 +230,9 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
         ResetEnhanceCancellation();
         ReleasePendingSource();
         ++_enhanceToken;
-        _file = file;
+        if (clearEnhancedCache) ClearEnhancedCache();
+        lock (_revisionGate) _file = file;
+        UpdateTrackedSessionPaths();
         _fullLoading = false;
         _initialLoading = false;
         Error = string.Empty;
@@ -171,35 +241,65 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
         if (file == null)
         {
             _currentWasCacheHit = false;
+            lock (_revisionGate)
+            {
+                _requestStorageEpoch = 0;
+                _requestRevision = null;
+            }
             Replace(null, false);
             return;
+        }
+
+        long storageEpoch = BitmapLoader.GetStorageEpoch(file.StorageId.Value);
+        var requestRevision = ResolveEnumeratedRevision(file);
+        lock (_revisionGate)
+        {
+            _requestStorageEpoch = storageEpoch;
+            _requestRevision = requestRevision;
         }
         var hint = !_needsFull && _proxyFitBox.IsValid
             ? DecodeSizeHint.ProxyFit(_proxyFitBox)
             : DecodeSizeHint.Full;
         // STATE-01 保留前一张：缓存命中只剩上传耗时，旧画面留到新图上屏，不插入黑帧也不显示加载提示。
-        var cached = _storageUnavailable
-            ? BitmapLoader.TryAcquireOfflineImage(file)
-            : BitmapLoader.TryAcquireCached(file, hint);
+        DecodedImage? cached;
+        _applyingSetFile = true;
+        try
+        {
+            cached = _storageUnavailable
+                ? BitmapLoader.TryAcquireOfflineImage(file)
+                : BitmapLoader.TryAcquireCached(file, hint);
+        }
+        finally
+        {
+            _applyingSetFile = false;
+        }
         if (cached != null)
         {
+            long shownEpoch = BitmapLoader.GetStorageEpoch(file.StorageId.Value);
+            var shownRevision = ResolveDisplayedRevision(file, cached);
+            lock (_revisionGate)
+            {
+                _requestStorageEpoch = shownEpoch;
+                _requestRevision = shownRevision;
+            }
             _currentWasCacheHit = true;
             bool proxy = (_storageUnavailable || hint.Class == ImageSizeClass.Proxy)
                 && (cached.Width < cached.SourceWidth || cached.Height < cached.SourceHeight);
             if (!_enhanceRequested)
             {
-                Replace(cached, proxy);
+                Replace(cached, proxy, storageEpoch: shownEpoch, shownRevision: shownRevision);
                 return;
             }
             // 增强开着：缓存命中也要一次交付增强图，绝不把未增强的新图先上屏（那会闪一帧原片）。
             if (TryReuseEnhancement(cached) is { } reused)
             {
-                Replace(cached, proxy, precomputedEnhanced: reused);
+                Replace(cached, proxy, precomputedEnhanced: reused, storageEpoch: shownEpoch,
+                    shownRevision: shownRevision);
                 return;
             }
             // 屏上已有图时保留前一帧（旧代际/旧文件继续显示）；空态或错误态先推进展示代际并保持黑底。
             if (_image == null) Replace(null, false);
-            BeginPendingSwitch(cached, proxy);
+            BeginPendingSwitch(cached, proxy, shownEpoch, shownRevision);
             return;
         }
         _currentWasCacheHit = false;
@@ -214,6 +314,9 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
         bool proxyRequested = hint.Class == ImageSizeClass.Proxy;
         _fullLoading = !proxyRequested;
         _initialLoading = true;
+        // 缓存复核可能已推进像素代际；解码请求以最新代际为基线。
+        long requestStorageEpoch = BitmapLoader.GetStorageEpoch(file.StorageId.Value);
+        lock (_revisionGate) _requestStorageEpoch = requestStorageEpoch;
         // 真解码先发：顶替预览只补空窗，不占真解码的队位，也不拖慢它。
         _ = LoadAsync(file, _requestGeneration, hint, cancellationToken, initial: true);
         // STATE-01 低分辨率顶替：平台展示解码器实现 IQuickPreviewDecoder 且该格式可顶替时才上屏预览，
@@ -222,6 +325,161 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
             _ = LoadQuickPreviewAsync(quickPreview, file, _requestGeneration, cancellationToken);
         // STATE-01：延迟暴露加载态，快速翻页在门槛内完成时不显示提示。
         _ = ShowLoadingAfterDelayAsync(_requestGeneration, cancellationToken);
+    }
+
+    private void OnBitmapStorageInvalidated(string invalidatedPath, long epoch)
+    {
+        if (_disposed) return;
+        IFileRef? file;
+        lock (_revisionGate) file = _file;
+        if (file == null || !string.Equals(file.StorageId.Value, invalidatedPath, StringComparison.Ordinal)) return;
+        UiDispatcher.Post(() =>
+        {
+            if (_disposed) return;
+            IFileRef? current;
+            bool alreadyReloading;
+            lock (_revisionGate)
+            {
+                current = _file;
+                alreadyReloading = _preserveGenerationInRequest && _requestStorageEpoch == epoch;
+            }
+            if (current == null || !string.Equals(current.StorageId.Value, invalidatedPath, StringComparison.Ordinal))
+                return;
+            if (_applyingSetFile) return;
+            // 同一代际已由本次失效触发过重载：不要重复启动第二轮解码。
+            if (alreadyReloading) return;
+            ReloadCurrentFilePreservingGeneration(current);
+        });
+    }
+
+    private void ReloadCurrentFilePreservingGeneration(IFileRef file)
+    {
+        if (_disposed || _file == null || _file.StorageId != file.StorageId) return;
+        // 重载不复用旧引用的目录枚举快照：读盘复核实际修订，避免把刷新后的新像素按旧修订入库。
+        ApplyFileSwitch(new RevisionFreshFileRef(file), preserveGeneration: true, clearEnhancedCache: true);
+    }
+
+    /// <summary>旧代际解码/增强到达 UI 提交时发现代际已推进：丢弃并在新代际上重启当前图加载。</summary>
+    private void RestartStaleEpochLoad(IFileRef file)
+    {
+        if (_disposed || _file == null || _file.StorageId != file.StorageId) return;
+        ApplyFileSwitch(new RevisionFreshFileRef(file), preserveGeneration: true, clearEnhancedCache: true);
+    }
+
+    /// <summary>重载包装引用：隐藏旧目录枚举属性快照，迫使缓存入库读取当前实际修订。</summary>
+    private sealed class RevisionFreshFileRef(IFileRef inner) : IFileRef
+    {
+        public string Name => inner.Name;
+        public Uri Path => inner.Path;
+        public StorageItemId StorageId => inner.StorageId;
+        public StorageCapabilities Capabilities => inner.Capabilities;
+        public StorageProfile Profile => inner.Profile;
+        public string? TryGetLocalPath() => inner.TryGetLocalPath();
+        public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() => null;
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
+            => inner.OpenReadAsync(cancellationToken);
+        public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default)
+            => inner.GetBasicPropertiesAsync(cancellationToken);
+        public Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default)
+            => inner.GetParentAsync(cancellationToken);
+        public Task<IStorageRandomAccessSession> OpenRandomAccessAsync(
+            StorageAccessMode mode, CancellationToken cancellationToken = default)
+            => inner.OpenRandomAccessAsync(mode, cancellationToken);
+        public Task AtomicWriteAsync(
+            Func<Stream, CancellationToken, Task> writeAsync,
+            StorageRevision? expectedRevision = null,
+            CancellationToken cancellationToken = default)
+            => inner.AtomicWriteAsync(writeAsync, expectedRevision, cancellationToken);
+        public Task DeleteAsync(CancellationToken cancellationToken = default)
+            => inner.DeleteAsync(cancellationToken);
+    }
+
+    private static StorageRevision? ResolveEnumeratedRevision(IFileRef file)
+        => file.TryGetEnumeratedBasicProperties() is { Exists: true } properties ? properties.Revision : null;
+
+    private static StorageRevision? ResolveDisplayedRevision(IFileRef file, DecodedImage? image)
+    {
+        if (image != null && BitmapLoader.GetCachedContentRevision(file.StorageId.Value, image) is { } cachedRevision)
+            return cachedRevision;
+        return ResolveEnumeratedRevision(file);
+    }
+
+    private static async Task<StorageRevision?> ResolveRevisionAsync(IFileRef file, CancellationToken ct)
+    {
+        try
+        {
+            var properties = await file.GetBasicPropertiesAsync(ct).ConfigureAwait(false);
+            return properties.Exists ? properties.Revision : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return ResolveEnumeratedRevision(file);
+        }
+    }
+
+    /// <summary>查询本会话对指定存储身份当前展示/加载中的修订快照（后台评分写前保护用）。</summary>
+    internal StorageRevision? TryGetRevisionFor(string storageId)
+    {
+        if (string.IsNullOrEmpty(storageId)) return null;
+        lock (_revisionGate)
+        {
+            if (_displayedFile != null && _displayedFile.StorageId.Value == storageId && _image != null)
+                return _displayedRevision;
+            if (_file != null && _file.StorageId.Value == storageId && _pendingSource != null)
+                return _pendingRevision;
+            if (_file != null && _file.StorageId.Value == storageId)
+                return _requestRevision;
+            return null;
+        }
+    }
+
+    /// <summary>本应用纯元数据自写后，仅在同代际更新本会话的修订快照；代际已变时不污染旧像素。</summary>
+    internal void RecordSelfMetadataWrite(string storageId, long currentEpoch, StorageRevision? newRevision)
+    {
+        lock (_revisionGate)
+        {
+            if (_displayedFile != null && _displayedFile.StorageId.Value == storageId
+                && _displayedStorageEpoch == currentEpoch)
+                _displayedRevision = newRevision;
+            if (_file != null && _file.StorageId.Value == storageId && _pendingSource != null
+                && _pendingStorageEpoch == currentEpoch)
+                _pendingRevision = newRevision;
+            if (_file != null && _file.StorageId.Value == storageId && _requestStorageEpoch == currentEpoch)
+                _requestRevision = newRevision;
+        }
+    }
+
+    /// <summary>按当前 _file / _displayedFile 同步存储跟踪引用：新路径获取、脱离路径释放。</summary>
+    private void UpdateTrackedSessionPaths()
+    {
+        lock (_revisionGate)
+        {
+            string? filePath = _file?.StorageId.Value;
+            string? displayedPath = _displayedFile?.StorageId.Value;
+
+            if (filePath != null && _trackedStoragePaths.Add(filePath))
+                BitmapLoader.AcquireStorageTracking(filePath);
+            if (displayedPath != null && displayedPath != filePath && _trackedStoragePaths.Add(displayedPath))
+                BitmapLoader.AcquireStorageTracking(displayedPath);
+
+            if (_trackedStoragePaths.Count == 0) return;
+            List<string>? stale = null;
+            foreach (var tracked in _trackedStoragePaths)
+            {
+                if (tracked == filePath || tracked == displayedPath) continue;
+                (stale ??= new List<string>()).Add(tracked);
+            }
+            if (stale == null) return;
+            foreach (var path in stale)
+            {
+                _trackedStoragePaths.Remove(path);
+                BitmapLoader.ReleaseStorageTracking(path);
+            }
+        }
     }
 
     /// <summary>原生视口以物理像素上报适应区尺寸与细节需求，超采样倍率与 Full 升级沿用画质红线。</summary>
@@ -284,7 +542,8 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
     /// <param name="precomputedEnhanced">已算好或已复用的增强图（本方法接管所有权）；不适用时为空。</param>
     /// <param name="skipEnhance">为 true 时不再后台补算（增强失败/取消后落回原片）。</param>
     private void Replace(DecodedImage? image, bool proxy, bool substitute = false,
-        DecodedImage? precomputedEnhanced = null, bool skipEnhance = false)
+        DecodedImage? precomputedEnhanced = null, bool skipEnhance = false,
+        long? storageEpoch = null, StorageRevision? shownRevision = null)
     {
         int token = ++_enhanceToken;
         var previousEnhanced = _enhanced;
@@ -306,12 +565,26 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
         // 增强开着时新展示档还要再算一次（缓存未命中时）：保持"计算中"直到新增强图就绪，避免反馈闪烁。
         bool willEnhance = _enhanceRequested && image != null && reused == null && !skipEnhance;
         SetEnhancing(willEnhance);
-        var previous = _image;
-        _image = image;
-        // 只有真正提交了当前文件的图像（或清空）才同步展示代际与已提交文件：
-        // 缓存命中等待增强期间屏上仍是上一张，消费方据此拒绝把上一张当成本次结果。
-        _displayedFile = _file;
-        _generation = _requestGeneration;
+        DecodedImage? previous;
+        lock (_revisionGate)
+        {
+            previous = _image;
+            _image = image;
+            // 只有真正提交了当前文件的图像（或清空）才同步展示代际与已提交文件：
+            // 缓存命中等待增强期间屏上仍是上一张，消费方据此拒绝把上一张当成本次结果。
+            _displayedFile = _file;
+            if (!_preserveGenerationInRequest) _generation = _switchSequence;
+            if (image != null)
+            {
+                _displayedStorageEpoch = storageEpoch ?? _requestStorageEpoch;
+                _displayedRevision = shownRevision ?? _requestRevision;
+            }
+            else
+            {
+                _displayedRevision = null;
+            }
+        }
+        UpdateTrackedSessionPaths();
         IsProxy = proxy;
         // 每次换产物都重置顶替标记：顶替预览只在 SetFile 的空窗期成立，随真产物到达或清空失效。
         IsSubstitute = substitute;
@@ -333,6 +606,8 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
     {
         if (_disposed) return;
         _disposed = true;
+        BitmapLoader.StorageInvalidated -= OnBitmapStorageInvalidated;
+        BitmapLoader.UnregisterDisplaySession(this);
         MemoryGovernor.Unregister(this);
         _requestGeneration++;
         _cancellation.Cancel();
@@ -354,8 +629,22 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
         IsLoadingVisible = false;
         IsSubstitute = false;
         _initialLoading = false;
-        _image?.Release();
-        _image = null;
+        DecodedImage? displayedImage;
+        lock (_revisionGate)
+        {
+            displayedImage = _image;
+            _image = null;
+            _file = null;
+            _displayedFile = null;
+            _displayedRevision = null;
+            _requestRevision = null;
+            _pendingRevision = null;
+            _displayedStorageEpoch = 0;
+            _requestStorageEpoch = 0;
+            _pendingStorageEpoch = 0;
+        }
+        UpdateTrackedSessionPaths();
+        displayedImage?.Release();
     }
 
     // ---- 统一内存管控：增强图登记为内存客户端 ----
@@ -393,15 +682,32 @@ public sealed partial class PhotoLoadSession : IDisposable, IMemoryClient, IDisp
             bool wasEnhanced = _enhanceRequested;
             _enhanceRequested = false;
             ResetEnhanceCancellation();
-            var pending = _pendingSource;
-            _pendingSource = null;
+            DecodedImage? pending;
+            long pendingStorageEpoch;
+            StorageRevision? pendingRevision;
+            lock (_revisionGate)
+            {
+                pending = _pendingSource;
+                _pendingSource = null;
+                pendingStorageEpoch = _pendingStorageEpoch;
+                pendingRevision = _pendingRevision;
+            }
             SetEnhancing(false);
             ReleaseEnhanced();
             // 待提交的新图立即以原片上屏：内存压力下不把已解好的图卡在后台增强里。
             if (pending != null)
             {
-                Replace(pending, _pendingProxy, skipEnhance: true);
-                ResumeViewportUpgrade(_pendingGeneration);
+                if (_file != null && BitmapLoader.GetStorageEpoch(_file.StorageId.Value) != pendingStorageEpoch)
+                {
+                    pending.Release();
+                    RestartStaleEpochLoad(_file);
+                }
+                else
+                {
+                    Replace(pending, _pendingProxy, skipEnhance: true,
+                        storageEpoch: pendingStorageEpoch, shownRevision: pendingRevision);
+                    ResumeViewportUpgrade(_pendingGeneration);
+                }
             }
             else if (wasEnhanced) Changed?.Invoke();
             if (!wasEnhanced) return;

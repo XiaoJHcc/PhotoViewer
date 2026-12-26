@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using PhotoViewer.Core.Identity;
 
 namespace PhotoViewer.Core.Exif;
@@ -54,7 +53,7 @@ public static class ExifFingerprintFactory
 
         input = new PhotoFingerprintInput
         {
-            FilenameNoExt = Path.GetFileNameWithoutExtension(filename ?? ""),
+            FilenameNoExt = PhotoIdentityProbe.StemFromFileName(filename) ?? "",
             CaptureTime = captureTime,
             CaptureSubSec = exif?.SubSecTimeOriginal,
         };

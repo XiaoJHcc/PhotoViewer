@@ -68,6 +68,9 @@ internal sealed class AnalysisImageFacade
         var filePath = file.StorageId.Value;
         var encoding = _decode.FullRequestEncoding;
 
+        // 命中展示缓存前复核文件修订：外部替换后绝不复用陈旧 Full/Proxy 像素。
+        await BitmapLoader.ValidateCacheRevisionAsync(file, token).ConfigureAwait(false);
+
         var estimate = await EstimateAnalysisWorkingSetAsync(file, encoding).ConfigureAwait(false);
         var admission = await ReserveAnalysisAsync(estimate.Bytes, token, allowWait).ConfigureAwait(false);
 

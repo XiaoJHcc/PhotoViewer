@@ -8,6 +8,7 @@ using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Platform;
+using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Image;
 
@@ -23,6 +24,8 @@ public sealed partial class PhotoLoadSession
     private DecodedImage? _pendingSource;
     private bool _pendingProxy;
     private int _pendingGeneration;
+    private long _pendingStorageEpoch;
+    private StorageRevision? _pendingRevision;
     private ProxyFitBox _pendingProxyBox;
 
     // 最近两份"源展示产物实例 → 增强图":A/B 来回切或代理↔Full 同实例回来时直接复用,不重算也不闪"计算中"。
@@ -44,14 +47,22 @@ public sealed partial class PhotoLoadSession
     /// </summary>
     /// <param name="source">缓存命中的新源图（租约移交待提交槽）。</param>
     /// <param name="proxy">该产物是否为代理档。</param>
-    private void BeginPendingSwitch(DecodedImage source, bool proxy)
+    /// <param name="storageEpoch">缓存命中时捕获的像素代际。</param>
+    /// <param name="storageRevision">缓存命中时捕获/记录的内容修订。</param>
+    private void BeginPendingSwitch(DecodedImage source, bool proxy, long storageEpoch, StorageRevision? storageRevision)
     {
-        _pendingSource = source;
         _pendingProxy = proxy;
         _pendingGeneration = _requestGeneration;
         _pendingProxyBox = _proxyFitBox;
+        lock (_revisionGate)
+        {
+            _pendingSource = source;
+            _pendingStorageEpoch = storageEpoch;
+            _pendingRevision = storageRevision;
+        }
         SetEnhancing(true);
-        _ = EnhancePendingSwitchAsync(source, proxy, _requestGeneration, _enhanceToken, _enhanceCts.Token);
+        _ = EnhancePendingSwitchAsync(
+            source, proxy, _requestGeneration, _enhanceToken, _enhanceCts.Token, storageEpoch, storageRevision);
     }
 
     /// <summary>
@@ -64,7 +75,7 @@ public sealed partial class PhotoLoadSession
     /// <param name="enhanceToken">发起时的增强竞态令牌。</param>
     /// <param name="enhanceCt">增强取消令牌。</param>
     private async Task EnhancePendingSwitchAsync(DecodedImage source, bool proxy, int requestGeneration,
-        int enhanceToken, CancellationToken enhanceCt)
+        int enhanceToken, CancellationToken enhanceCt, long storageEpoch, StorageRevision? storageRevision)
     {
         DecodedImage? enhanced = null;
         bool acquired = source.TryAcquire();
@@ -91,16 +102,30 @@ public sealed partial class PhotoLoadSession
         var result = enhanced;
         await UiDispatcher.InvokeAsync(() =>
         {
+            bool isPending;
+            lock (_revisionGate) isPending = ReferenceEquals(_pendingSource, source);
             if (_disposed || requestGeneration != _requestGeneration || _pendingGeneration != requestGeneration
                 || enhanceToken != _enhanceToken || !_enhanceRequested
-                || !ReferenceEquals(_pendingSource, source))
+                || !isPending)
             {
                 result?.Dispose();
                 return;
             }
-            _pendingSource = null;
-            if (result != null) Replace(source, proxy, precomputedEnhanced: result);
-            else Replace(source, proxy, skipEnhance: true);
+            if (_file != null && BitmapLoader.GetStorageEpoch(_file.StorageId.Value) != storageEpoch)
+            {
+                result?.Dispose();
+                ReleasePendingSource();
+                SetEnhancing(false);
+                RestartStaleEpochLoad(_file);
+                return;
+            }
+            lock (_revisionGate) _pendingSource = null;
+            if (result != null)
+                Replace(source, proxy, precomputedEnhanced: result,
+                    storageEpoch: storageEpoch, shownRevision: storageRevision);
+            else
+                Replace(source, proxy, skipEnhance: true,
+                    storageEpoch: storageEpoch, shownRevision: storageRevision);
             ResumeViewportUpgrade(requestGeneration);
         }).ConfigureAwait(false);
     }
@@ -152,14 +177,31 @@ public sealed partial class PhotoLoadSession
         {
             // 关闭：作废在途增强；待提交的新图立即以原片上屏，不滞留在旧图。
             ResetEnhanceCancellation();
-            var pending = _pendingSource;
-            _pendingSource = null;
+            DecodedImage? pending;
+            long pendingStorageEpoch;
+            StorageRevision? pendingRevision;
+            lock (_revisionGate)
+            {
+                pending = _pendingSource;
+                _pendingSource = null;
+                pendingStorageEpoch = _pendingStorageEpoch;
+                pendingRevision = _pendingRevision;
+            }
             SetEnhancing(false);
             ReleaseEnhanced();
             if (pending != null)
             {
-                Replace(pending, _pendingProxy, skipEnhance: true);
-                ResumeViewportUpgrade(_pendingGeneration);
+                if (_file != null && BitmapLoader.GetStorageEpoch(_file.StorageId.Value) != pendingStorageEpoch)
+                {
+                    pending.Release();
+                    if (_file != null) RestartStaleEpochLoad(_file);
+                }
+                else
+                {
+                    Replace(pending, _pendingProxy, skipEnhance: true,
+                        storageEpoch: pendingStorageEpoch, shownRevision: pendingRevision);
+                    ResumeViewportUpgrade(_pendingGeneration);
+                }
             }
             else Changed?.Invoke();
             return;
@@ -380,8 +422,12 @@ public sealed partial class PhotoLoadSession
     /// <summary>释放待提交源图租约（仅 UI 线程），避免切图、关闭增强与释放会话时泄漏租约。</summary>
     private void ReleasePendingSource()
     {
-        var pending = _pendingSource;
-        _pendingSource = null;
+        DecodedImage? pending;
+        lock (_revisionGate)
+        {
+            pending = _pendingSource;
+            _pendingSource = null;
+        }
         pending?.Release();
     }
 
@@ -422,6 +468,20 @@ public sealed partial class PhotoLoadSession
             _enhancedCache.Clear();
         }
         previous?.Dispose();
+    }
+
+    /// <summary>清空“源 → 增强图”对比缓存（同身份像素重载时旧增强帧不得复用）；正在上屏的那份保留到替换时释放。</summary>
+    private void ClearEnhancedCache()
+    {
+        lock (_enhancedCacheGate)
+        {
+            foreach (var entry in _enhancedCache)
+            {
+                if (ReferenceEquals(entry.Enhanced, _enhanced)) continue;
+                entry.Enhanced.Dispose();
+            }
+            _enhancedCache.Clear();
+        }
     }
 
     /// <summary>对比缓存里是否还有未上屏的增强图。</summary>

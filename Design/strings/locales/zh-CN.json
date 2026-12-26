@@ -200,6 +200,7 @@
     "rating.sidecarVerifyFailed": "{name}写入后校验未通过",
     "reason.embeddedXmpParseFailed": "内嵌XMP无法解析（{detail}）",
     "reason.embeddedXmpReadFailed": "读取内嵌XMP失败（{detail}）",
+    "reason.sidecarAmbiguous": "存在多个同名.xmp文件，无法确定写入目标",
     "reason.sidecarEmpty": "同名.xmp文件为空，没有星级",
     "reason.sidecarTooLarge": "同名.xmp文件过大，超过解析上限",
     "reason.sidecarNoRating": "同名.xmp文件存在，但没有星级",

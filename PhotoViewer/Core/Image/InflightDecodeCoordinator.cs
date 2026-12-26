@@ -51,6 +51,19 @@ internal sealed class InflightDecodeCoordinator
     /// <summary>在途解码键的快照（诊断用）。</summary>
     internal System.Collections.Generic.ICollection<string> InFlightKeys => _inFlight.Keys;
 
+    /// <summary>移除指定存储身份的在途登记，使新请求不再合并到旧代际在途解码。</summary>
+    internal void CancelOrDetachInFlight(string filePath)
+    {
+        foreach (var key in _inFlight.Keys)
+        {
+            if (key.Equals(filePath, StringComparison.Ordinal)
+                || key.StartsWith(filePath + "#", StringComparison.Ordinal))
+            {
+                _inFlight.TryRemove(key, out _);
+            }
+        }
+    }
+
     /// <summary>本次展示解码应产出的编码：按尺寸档与当前压力向注入的策略协商（平台无关，Core 不含平台判断）。</summary>
     internal PixelEncoding EncodingFor(ImageSizeClass sizeClass)
         => (_encodingPolicy() ?? throw new InvalidOperationException("展示编码策略未注入"))
@@ -77,26 +90,34 @@ internal sealed class InflightDecodeCoordinator
             return await GetBitmapAsync(file, priority, ct).ConfigureAwait(false);
 
         var filePath = file.StorageId.Value;
+        using var storageTracking = _cache.TrackStorage(filePath);
+        var tolerance = file.Profile.RevisionTimeTolerance;
 
         for (int attempt = 0; attempt < 3; attempt++)
         {
+            // 缓存复核用修订优先取目录枚举快照（零 I/O）；仅在缓存已有修订记录时读盘复核。
+            var currentRev = await ResolveCurrentRevisionAsync(file, filePath, ct).ConfigureAwait(false);
             // 本次请求的编码按当下压力协商；缓存复用要求按显示朝向解析出的长边足够且编码保真度不低于需求
             var encoding = EncodingFor(ImageSizeClass.Proxy);
 
             // 代理命中规则:已有代理长边 ≥ 目标（±1px 平台取整容差）且编码保真度不低于需求即复用(更大代理向下兼容,显示侧 GPU 缩放)；
             // 跨档复用:同路径 Full 已够大且保真度不低于本次需求时直接返回 Full,不再解代理
             // (Mac F16 Full 满足 F16 代理请求;iPad 8 位 Full 不满足 F16 代理请求,不得降保真度)。
-            if (_cache.TryAcquireProxy(filePath, hint, encoding) is { } cached)
+            if (_cache.TryAcquireProxy(filePath, hint, encoding, currentRev, tolerance) is { } cached)
             {
                 PerfTrace.RecordDecode(file.Name, true, 0, 0, cached.Width, cached.Height);
                 return cached;
             }
 
+            long startEpoch = _cache.GetStorageEpoch(filePath);
+            StorageRevision? startRevision = currentRev ?? await TryReadRevisionAsync(file, ct).ConfigureAwait(false);
+
             // 在途键区分适应区框与长边上限口径：不同框的请求不得互相合并。
             var flightKey = hint.FitBox.IsValid
                 ? $"{filePath}#fit{hint.FitBox.Width}x{hint.FitBox.Height}"
                 : $"{filePath}#proxy{hint.MaxLongEdge}";
-            var decode = _inFlight.GetOrAdd(flightKey, _ => StartProxyDecode(file, filePath, hint, encoding, ct, priority));
+            var decode = _inFlight.GetOrAdd(flightKey,
+                _ => StartProxyDecode(file, filePath, hint, encoding, ct, priority, startEpoch, startRevision));
             // 合并到在途解码的请求提升票面:翻到"预取已经在解的那一张"时,这条解码就地按 P0 排队,
             // 不会因发起它的是后台预取而继续被后台通道的让位规则挡住。
             decode.Ticket.Promote(priority, DecodeContext.Alongside);
@@ -108,6 +129,12 @@ internal sealed class InflightDecodeCoordinator
                 continue;
             }
 
+            if (_cache.GetStorageEpoch(filePath) != startEpoch)
+            {
+                // 解码期间像素代际推进：旧代际产物不得复用，立即按新代际重发。
+                if (!ct.IsCancellationRequested) continue;
+                return null;
+            }
             if (img == null)
             {
                 // 代理解码失败(含准入被拒之外的解码错误):P0 回退 Full 保证正确性
@@ -129,26 +156,33 @@ internal sealed class InflightDecodeCoordinator
     internal async Task<DecodedImage?> GetBitmapAsync(IFileRef file, DecodePriority priority, CancellationToken ct)
     {
         var filePath = file.StorageId.Value;
+        using var storageTracking = _cache.TrackStorage(filePath);
+        var tolerance = file.Profile.RevisionTimeTolerance;
 
         // 尝试上限防循环:命中后被淘汰释放 / 加入了被拒的低优先级在途任务,都重走本流程
         for (int attempt = 0; attempt < 3; attempt++)
         {
+            var currentRev = await ResolveCurrentRevisionAsync(file, filePath, ct).ConfigureAwait(false);
             // 检查缓存(命中即携租约返回;恰好被淘汰释放则按 miss 重走)
-            if (_cache.TryAcquireFull(filePath) is { } cached)
+            if (_cache.TryAcquireFull(filePath, currentRev, tolerance) is { } cached)
             {
                 PerfTrace.RecordDecode(file.Name, true, 0, 0, cached.Width, cached.Height);
                 return cached;
             }
 
-            var reused = _cache.TryAcquireSourceResolutionProxy(filePath, FullRequestEncoding);
+            var reused = _cache.TryAcquireSourceResolutionProxy(filePath, FullRequestEncoding, currentRev, tolerance);
             if (reused != null)
             {
                 PerfTrace.RecordDecode(file.Name, true, 0, 0, reused.Width, reused.Height);
                 return reused;
             }
 
+            long startEpoch = _cache.GetStorageEpoch(filePath);
+            StorageRevision? startRevision = currentRev ?? await TryReadRevisionAsync(file, ct).ConfigureAwait(false);
+
             // 缓存未命中：合并同路径的在途请求（首个请求的 ct 生效于共享任务）
-            var decode = _inFlight.GetOrAdd(filePath, _ => StartFullDecode(file, filePath, FullRequestEncoding, ct, priority));
+            var decode = _inFlight.GetOrAdd(filePath,
+                _ => StartFullDecode(file, filePath, FullRequestEncoding, ct, priority, startEpoch, startRevision));
             // 合并到在途解码的请求提升票面(P0 翻到预取已在解的那一张时,该解码就地按 P0 排队)
             decode.Ticket.Promote(priority, DecodeContext.Alongside);
             DecodedImage? img;
@@ -159,6 +193,12 @@ internal sealed class InflightDecodeCoordinator
                 continue;
             }
 
+            if (_cache.GetStorageEpoch(filePath) != startEpoch)
+            {
+                // 解码期间像素代际推进：旧代际产物不得复用，立即按新代际重发。
+                if (!ct.IsCancellationRequested) continue;
+                return null;
+            }
             if (img == null)
             {
                 // P0 加入了被准入拒绝的低优先级在途任务:豁免准入,自行重发一次
@@ -261,34 +301,71 @@ internal sealed class InflightDecodeCoordinator
     {
         public required DecodeTicket Ticket { get; init; }
         public required Lazy<Task<DecodedImage?>> Task { get; init; }
+        public long StartEpoch { get; init; }
+        public StorageRevision? StartRevision { get; init; }
     }
 
     /// <summary>登记一条在途代理解码:先建票面再包任务,保证合并进来的请求拿到的就是这条解码的票面。</summary>
     private InFlightDecode StartProxyDecode(
-        IFileRef file, string filePath, DecodeSizeHint hint, PixelEncoding encoding, CancellationToken ct, DecodePriority priority)
+        IFileRef file, string filePath, DecodeSizeHint hint, PixelEncoding encoding,
+        CancellationToken ct, DecodePriority priority, long startEpoch, StorageRevision? startRevision)
     {
         var ticket = DecodeContext.CreateTicket(priority);
         return new InFlightDecode
         {
             Ticket = ticket,
+            StartEpoch = startEpoch,
+            StartRevision = startRevision,
             Task = new Lazy<Task<DecodedImage?>>(
-                () => LoadProxyAndCacheAsync(file, filePath, hint, encoding, ticket, ct),
+                () => LoadProxyAndCacheAsync(file, filePath, hint, encoding, ticket, ct, startEpoch, startRevision),
                 LazyThreadSafetyMode.ExecutionAndPublication),
         };
     }
 
     /// <summary>登记一条在途 Full 解码(票面语义同 <see cref="StartProxyDecode"/>)。</summary>
     private InFlightDecode StartFullDecode(
-        IFileRef file, string filePath, PixelEncoding encoding, CancellationToken ct, DecodePriority priority)
+        IFileRef file, string filePath, PixelEncoding encoding,
+        CancellationToken ct, DecodePriority priority, long startEpoch, StorageRevision? startRevision)
     {
         var ticket = DecodeContext.CreateTicket(priority);
         return new InFlightDecode
         {
             Ticket = ticket,
+            StartEpoch = startEpoch,
+            StartRevision = startRevision,
             Task = new Lazy<Task<DecodedImage?>>(
-                () => LoadAndCacheAsync(file, filePath, encoding, ticket, ct),
+                () => LoadAndCacheAsync(file, filePath, encoding, ticket, ct, startEpoch, startRevision),
                 LazyThreadSafetyMode.ExecutionAndPublication),
         };
+    }
+
+    /// <summary>
+    /// 缓存复核用的当前修订：优先目录枚举快照（零 I/O）；仅当缓存条目已记录修订时才读盘复核。
+    /// </summary>
+    private async Task<StorageRevision?> ResolveCurrentRevisionAsync(IFileRef file, string filePath, CancellationToken ct)
+    {
+        if (file.TryGetEnumeratedBasicProperties() is { Exists: true } enumerated)
+            return enumerated.Revision;
+        if (!_cache.HasRecordedContentRevision(filePath)) return null;
+        return await TryReadRevisionAsync(file, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>读取文件当前修订；合成或缺失文件返回 null，不抛出。</summary>
+    private static async Task<StorageRevision?> TryReadRevisionAsync(IFileRef file, CancellationToken ct)
+    {
+        try
+        {
+            var properties = await file.GetBasicPropertiesAsync(ct).ConfigureAwait(false);
+            return properties.Exists ? properties.Revision : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -296,8 +373,10 @@ internal sealed class InflightDecodeCoordinator
     /// 解码产物按 <see cref="ProxyDecodeTarget"/> 适配源图显示朝向且不放大源图。
     /// </summary>
     private async Task<DecodedImage?> LoadProxyAndCacheAsync(
-        IFileRef file, string filePath, DecodeSizeHint hint, PixelEncoding encoding, DecodeTicket ticket, CancellationToken ct)
+        IFileRef file, string filePath, DecodeSizeHint hint, PixelEncoding encoding,
+        DecodeTicket ticket, CancellationToken ct, long startEpoch, StorageRevision? startRevision)
     {
+        using var storageTracking = _cache.TrackStorage(filePath);
         var totalSw = Stopwatch.StartNew();
 
         // 适应区目标按框内 3:2 常规画幅取两种朝向较大者估算；长边上限口径沿用 3:2 横图公式。
@@ -331,7 +410,14 @@ internal sealed class InflightDecodeCoordinator
 
                 permit!.SetActual(image.ByteCount);
 
-                var stored = _cache.StoreProxy(filePath, image, out bool inserted);
+                // 旧代际在途产物即使晚到也不得回填缓存/上屏。
+                if (_cache.GetStorageEpoch(filePath) != startEpoch)
+                {
+                    image.Release();
+                    return null;
+                }
+                var stored = _cache.StoreProxy(filePath, image, out bool inserted, startEpoch, startRevision);
+                if (_cache.GetStorageEpoch(filePath) != startEpoch) return null;
                 if (!inserted) return stored;
 
                 PerfTrace.RecordDecode(file.Name, false, totalSw.Elapsed.TotalMilliseconds,
@@ -425,8 +511,10 @@ internal sealed class InflightDecodeCoordinator
     /// 准入被拒(非 P0)返回 null;在途账预留于解码期,解码完成按实际字节复核,出方法归还。
     /// </summary>
     private async Task<DecodedImage?> LoadAndCacheAsync(
-        IFileRef file, string filePath, PixelEncoding encoding, DecodeTicket ticket, CancellationToken ct)
+        IFileRef file, string filePath, PixelEncoding encoding,
+        DecodeTicket ticket, CancellationToken ct, long startEpoch, StorageRevision? startRevision)
     {
+        using var storageTracking = _cache.TrackStorage(filePath);
         var totalSw = Stopwatch.StartNew();
 
         long estimate = 0;
@@ -462,9 +550,17 @@ internal sealed class InflightDecodeCoordinator
                 // 按实际(缓冲池分档对齐后)字节复核在途账本
                 permit!.SetActual(image.ByteCount);
 
+                // 旧代际在途产物即使晚到也不得回填缓存/上屏。
+                if (_cache.GetStorageEpoch(filePath) != startEpoch)
+                {
+                    image.Release();
+                    return null;
+                }
                 // 添加到缓存(Full 档;创建者租约归缓存持有)。同键若有并发收尾的旧条目,
                 // 原子替换并归还旧条目的缓存租约,不把旧像素泄漏在缓存之外。
-                _cache.StoreFull(filePath, image);
+                if (!_cache.StoreFull(filePath, image, startEpoch, startRevision))
+                    return null;
+                if (_cache.GetStorageEpoch(filePath) != startEpoch) return null;
 
                 // P0 链路计时埋点:供压力快照与验收门判读
                 PerfTrace.RecordDecode(file.Name, false, totalSw.Elapsed.TotalMilliseconds,
@@ -524,7 +620,7 @@ internal sealed class InflightDecodeCoordinator
             // 验证原始图像是否有效
             if (originalImage == null || originalImage.Width <= 0 || originalImage.Height <= 0)
             {
-                Log.LogWarning($"Invalid image loaded from file: {file.Name}");
+                Log.LogWarning("Invalid image loaded from file: {FileName}", file.Name);
                 originalImage?.Dispose();
                 return null;
             }

@@ -42,6 +42,9 @@ public static class PhotoShareJpegExporter
         string exportRoot = Path.Combine(cacheRootDir, ExportRootName);
         TryPruneStaleExports(exportRoot);
 
+        // 命中缓存前复核文件修订：外部替换后绝不导出陈旧缓存像素。
+        await BitmapLoader.ValidateCacheRevisionAsync(file, cancellationToken).ConfigureAwait(false);
+
         DecodedImage? decoded = await BitmapLoader.GetBitmapAsync(
             file, DecodeSizeHint.Full, DecodePriority.P0_Current, cancellationToken).ConfigureAwait(false);
         if (decoded == null)

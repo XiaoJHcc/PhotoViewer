@@ -14,8 +14,10 @@ namespace CoreContractCheck;
 /// </summary>
 internal static class AppDataRootChecks
 {
-    private const string GoldenUnspecified = "f5d65f35248e49b0b3aaa833dc4ed3fa5c504b26";
-    private const string GoldenUtcFallback = "dec161ac72fb8f360777e8c22a6fc6887a2faf54";
+    private const string GoldenUnspecified = "a97e95b7519f5dee336dade7ce2123d20d85bcc7";
+    private const string GoldenUtcFallback = "2357ffc9fdf86720900b27f8c0d094718bf304e9";
+    private const string LegacyV1Unspecified = "f5d65f35248e49b0b3aaa833dc4ed3fa5c504b26";
+    private const string LegacyV1UtcFallback = "dec161ac72fb8f360777e8c22a6fc6887a2faf54";
 
     public static async Task RunAsync(Checks c, string root)
     {
@@ -238,8 +240,10 @@ internal static class AppDataRootChecks
             CaptureSubSec = "450",
         };
 
-        c.Equal("EXIF Unspecified 墙钟 golden v1", GoldenUnspecified, PhotoFingerprint.Compute(unspecifiedInput));
+        c.Equal("EXIF Unspecified 墙钟 golden v2", GoldenUnspecified, PhotoFingerprint.Compute(unspecifiedInput));
         c.Equal("EXIF Local 墙钟不做时区换算", GoldenUnspecified, PhotoFingerprint.Compute(localInput));
+        c.True("v2 指纹与历史 v1 指纹自然隔离",
+            !string.Equals(GoldenUnspecified, LegacyV1Unspecified, StringComparison.Ordinal));
         c.Equal("指纹写入墙钟与格式化同口径", "2026-03-08T14:30:12",
             PhotoFingerprint.FormatWallClock(localWallClock));
 
@@ -252,7 +256,9 @@ internal static class AppDataRootChecks
         var fallbackInput = ExifFingerprintFactory.BuildInput("A6702747.ARW", null, utcFallback);
         c.True("文件修改时间回退生成指纹输入", fallbackInput is not null);
         c.Equal("文件修改时间回退先固定 UTC", DateTimeKind.Utc, fallbackInput!.CaptureTime!.Value.Kind);
-        c.Equal("文件修改时间回退 UTC golden v1", GoldenUtcFallback, PhotoFingerprint.Compute(fallbackInput));
+        c.Equal("文件修改时间回退 UTC golden v2", GoldenUtcFallback, PhotoFingerprint.Compute(fallbackInput));
+        c.True("回退指纹 v2 与历史 v1 指纹自然隔离",
+            !string.Equals(GoldenUtcFallback, LegacyV1UtcFallback, StringComparison.Ordinal));
 
         var localFallback = new DateTime(2026, 3, 8, 14, 30, 12, DateTimeKind.Local);
         var converted = ExifFingerprintFactory.BuildInput("local-fallback", null, localFallback);
@@ -270,6 +276,25 @@ internal static class AppDataRootChecks
             ExifFingerprintFactory.BuildInput("no-time", null, null) is null);
         c.True("TryBuildInput 双缺返回 false",
             !ExifFingerprintFactory.TryBuildInput("no-time", null, null, out _));
+
+        // 多点文件名：入口只剥离一次扩展名，指纹计算不二次剥离点号后缀。
+        var multiDotExif = new ExifData { DateTimeOriginal = unspecified };
+        var multiDotA = ExifFingerprintFactory.BuildInput("DSC.001.jpg", multiDotExif);
+        var multiDotB = ExifFingerprintFactory.BuildInput("DSC.002.jpg", multiDotExif);
+        c.Equal("多点文件名指纹输入保留完整主名 A", "dsc.001", multiDotA?.FilenameNoExt);
+        c.Equal("多点文件名指纹输入保留完整主名 B", "dsc.002", multiDotB?.FilenameNoExt);
+        string multiDotHashA = PhotoFingerprint.Compute(multiDotA!);
+        string multiDotHashB = PhotoFingerprint.Compute(multiDotB!);
+        c.True("DSC.001.jpg 与 DSC.002.jpg 同刻指纹互不相同",
+            !string.Equals(multiDotHashA, multiDotHashB, StringComparison.Ordinal));
+        c.Equal("指纹计算不再二次剥离点号后缀", multiDotHashA, PhotoFingerprint.Compute(
+            new PhotoFingerprintInput { FilenameNoExt = "dsc.001", CaptureTime = unspecified }));
+
+        var rawInput = ExifFingerprintFactory.BuildInput("DSC.001.ARW", multiDotExif);
+        var jpgInput = ExifFingerprintFactory.BuildInput("DSC.001.JPG", multiDotExif);
+        c.Equal("同次曝光多点 RAW+JPEG 指纹输入主名一致", "dsc.001", rawInput?.FilenameNoExt);
+        c.Equal("同次曝光多点 RAW+JPEG 指纹一致",
+            PhotoFingerprint.Compute(rawInput!), PhotoFingerprint.Compute(jpgInput!));
     }
 
     private static async Task VerifyMissingTimeDoesNotWriteAsync(Checks c)
@@ -306,14 +331,14 @@ internal static class AppDataRootChecks
         var stored = await PhotoDatabase.GetAsync(wallClockFingerprint).ConfigureAwait(false);
         c.Equal("特征库 capture_time 与指纹同口径",
             "2026-03-08T14:30:12", stored?.CaptureTime);
-        c.Equal("特征库墙钟样本指纹 golden",
+        c.Equal("特征库墙钟样本指纹 golden v2",
             GoldenUnspecified, PhotoFingerprint.Compute(wallClockInput));
 
-        // 口径自检：golden 常量确实来自 v1 规范化串，避免断言与实现同时漂移。
+        // 口径自检：golden 常量确实来自 v2 规范化串，避免断言与实现同时漂移。
         string expected = Convert.ToHexString(SHA1.HashData(
-                Encoding.UTF8.GetBytes("v1\0dsc01234\0" + "2026-03-08T14:30:12" + "\0" + "450")))
+                Encoding.UTF8.GetBytes("v2\0dsc01234\0" + "2026-03-08T14:30:12" + "\0" + "450")))
             .ToLowerInvariant();
-        c.Equal("golden v1 与 v1 规范化串一致", expected, GoldenUnspecified);
+        c.Equal("golden v2 与 v2 规范化串一致", expected, GoldenUnspecified);
     }
 
     private static bool IsUnder(string path, string root)

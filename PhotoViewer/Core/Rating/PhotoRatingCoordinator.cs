@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Diagnostics;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -9,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Exif;
+using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Rating.Sync;
@@ -37,10 +37,15 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
     private readonly object _ratingRefreshLock = new();
     private readonly Dictionary<StorageItemId, long> _ratingRefreshVersions = new();
     private long _ratingRefreshSequence;
+    private readonly object _groupGatesLock = new();
+    private readonly Dictionary<string, GroupWriteGate> _groupGates = new(StringComparer.Ordinal);
+    internal int ActiveWriteGroupCount
+    {
+        get { lock (_groupGatesLock) return _groupGates.Count; }
+    }
     private readonly object _databaseRatingGate = new();
     private readonly HashSet<StorageItemId> _databaseRatingQueried = new();
     private readonly Dictionary<StorageItemId, Task<bool>> _databaseRatingInFlight = new();
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _databaseWriteGates = new(StringComparer.Ordinal);
     private CancellationTokenSource? _databaseRatingBackfillCts;
     private long _databaseRatingGeneration;
     private bool _databaseRatingEnabled;
@@ -67,7 +72,24 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
 
     /// <summary>产品运行入口实际可用的星级数据库能力；设置关闭或策略未开放时一律走纯文件路径。</summary>
     public bool IsDatabaseRatingAvailable
-        => FeatureExposurePolicy.IsRatingDatabaseAvailable && _settings.DatabaseEnabled;
+        => (FeatureExposurePolicy.IsRatingDatabaseAvailable || ForceDatabaseRatingAvailableForTest)
+            && _settings.DatabaseEnabled;
+
+    internal bool ForceDatabaseRatingAvailableForTest { get; set; }
+
+    internal RatingService RatingServiceForTest => _ratingService;
+
+    /// <summary>契约自检同步点：进入组级写闸等待之前触发；生产为 null。</summary>
+    internal Func<PhotoGroup, int, Task>? BeforeAcquireGroupGateForTest { get; set; }
+
+    /// <summary>契约自检同步点：文件写入成功、释放组级写闸之前触发；生产为 null。</summary>
+    internal Func<PhotoGroup, int, RatingWriteResult, Task>? AfterFileWriteBeforeReleaseGateForTest { get; set; }
+
+    /// <summary>契约自检同步点：写入星级数据库之前触发；生产为 null。</summary>
+    internal Func<PhotoGroup, int, Task>? BeforeDatabaseSyncForTest { get; set; }
+
+    /// <summary>契约自检同步点：同步 features.db 评分快照前触发；生产为 null。</summary>
+    internal Func<PhotoGroup, int, Task>? BeforeFeaturesDbSyncForTest { get; set; }
 
     /// <summary>星级写回文件失败时触发（UI 线程）；参数为原照片与本次请求的星级。</summary>
     public event Action<ImageFile, int>? RatingWriteFailed;
@@ -109,65 +131,177 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
             return RatingWriteOutcome.Canceled;
         var ratingSw = Stopwatch.StartNew();
         Log.LogDebug($"[Rating] === BEGIN SetRating({file.Name}, {rating}) ===");
-        LastRatingWriteError = null;
-        LastRatingWriteOutcome = null;
         var persisted = false;
         PhotoGroup? group = null;
+        GroupWriteGate? groupGate = null;
         long sequence = 0;
+        var gateHeld = false;
+        void ReleaseGate()
+        {
+            if (!gateHeld || groupGate is null) return;
+            gateHeld = false;
+            groupGate.Semaphore.Release();
+        }
+
         try
         {
+            // 同组请求顺序必须在任何异步等待前同步确定：先解析组、失效会话缓存并登记组级写闸与版本。
             group = ResolveGroup(file);
-            // 写入期间可能切换目录并重新命中会话缓存：先失效，写后按真值再失效一次。
             _sources.InvalidateMetadataCache(group.Files.Select(member => member.File.StorageId));
             lock (_ratingRefreshLock)
             {
                 if (_disposed) return null;
                 sequence = ++_ratingRefreshSequence;
                 foreach (var member in group.Files) _ratingRefreshVersions[member.File.StorageId] = sequence;
+                lock (_groupGatesLock)
+                {
+                    if (!_groupGates.TryGetValue(group.Id, out var existingGate))
+                    {
+                        existingGate = new GroupWriteGate();
+                        _groupGates[group.Id] = existingGate;
+                    }
+
+                    existingGate.References++;
+                    Volatile.Write(ref existingGate.LatestSequence, sequence);
+                    groupGate = existingGate;
+                }
             }
+
             var storageToken = file.FolderAccessToken;
             var origin = ResolveRatingOrigin(group);
+            var writeGate = groupGate!;
+
+            if (BeforeAcquireGroupGateForTest is { } beforeAcquire)
+                await beforeAcquire(group, rating).ConfigureAwait(false);
+
+            try
+            {
+                await writeGate.Semaphore.WaitAsync(storageToken).ConfigureAwait(false);
+                gateHeld = true;
+            }
+            catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
+            {
+                LastRatingWriteOutcome = RatingWriteOutcome.Canceled;
+                return RatingWriteOutcome.Canceled;
+            }
+
+            // 组锁入闸后、任何写盘前确认 latest-wins：被取代时不修改结果状态，保留更新请求的结论。
+            if (IsGroupSuperseded(writeGate, sequence))
+                return RatingWriteOutcome.Superseded;
+
+            LastRatingWriteError = null;
+            LastRatingWriteOutcome = null;
 
             // 仅写数据库，或组内文件来源全部只读：绝不触碰磁盘原文件。
             if (IsDatabaseRatingAvailable &&
                 (_settings.DatabaseWriteMode == RatingDatabaseWriteMode.DatabaseOnly ||
                  group.IsReadOnlySourceGroup))
             {
-                var databaseOnly = await SetRatingDatabaseOnlyAsync(
-                    file, group, rating, sequence, origin, storageToken).ConfigureAwait(false);
-                persisted = databaseOnly.Persisted;
-                return databaseOnly.Outcome;
+                XmpRatingSnapshot? databaseSnapshot = null;
+                string? databaseReason = null;
+                try
+                {
+                    if (BeforeDatabaseSyncForTest is { } beforeDatabase)
+                        await beforeDatabase(group, rating).ConfigureAwait(false);
+                    (databaseSnapshot, databaseReason) = await WriteDatabaseRatingAsync(
+                        group, rating, origin, storageToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
+                {
+                    LastRatingWriteOutcome = RatingWriteOutcome.Canceled;
+                    return RatingWriteOutcome.Canceled;
+                }
+
+                if (databaseSnapshot is not { } appliedSnapshot)
+                {
+                    LastRatingWriteOutcome = RatingWriteOutcome.RolledBack;
+                    LastRatingWriteError = databaseReason;
+                    ReleaseGate();
+                    await ReportRatingFailureAsync(
+                        file, rating, RatingWriteOutcome.RolledBack, databaseReason, isPartial: false)
+                        .ConfigureAwait(false);
+                    return RatingWriteOutcome.RolledBack;
+                }
+
+                persisted = true;
+                Volatile.Write(ref writeGate.LatestAppliedSequence, sequence);
+                ReleaseGate();
+                await PublishDatabaseRatingAsync(group, appliedSnapshot, sequence).ConfigureAwait(false);
+                LastRatingWriteOutcome = RatingWriteOutcome.Applied;
+                _ = SyncRatingToDatabaseAsync(group, writeGate, sequence, rating);
+                await RaiseRatingNoticeAsync(Strings.Status.RatingSavedToDatabaseOnly).ConfigureAwait(false);
+                return RatingWriteOutcome.Applied;
             }
 
-            var result = await _ratingService.SetRatingAsync(group, rating, _settings.SafeSetRating,
-                cancellationToken: storageToken);
-            LastRatingWriteOutcome = result.Outcome;
+            // 组锁内采集展示/已观察/缓存记录的修订快照；RatingService 在预检与 PrepareAsync 之间零间隙复核。
+            var expectedRevisions = new Dictionary<StorageItemId, IReadOnlyList<StorageRevision>>();
+            foreach (var member in group.Files)
+            {
+                var revisions = CollectExpectedRevisions(member);
+                if (revisions.Count > 0) expectedRevisions[member.File.StorageId] = revisions;
+            }
+
+            var result = await _ratingService.SetRatingAsync(
+                group,
+                rating,
+                _settings.SafeSetRating,
+                sidecarIndex: null,
+                expectedFileRevisions: expectedRevisions,
+                cancellationToken: storageToken).ConfigureAwait(false);
+
             if (result.Outcome is RatingWriteOutcome.Superseded) return result.Outcome;
+            LastRatingWriteOutcome = result.Outcome;
 
             if (result.IsApplied)
             {
                 persisted = true;
+                // EXIF-05：只应用有写入回执或 NoChange 预检证据的修订，不推进像素代际。
+                if (result.ConfirmedRevisions is { } confirmedRevisions)
+                {
+                    foreach (var member in group.Files)
+                    {
+                        if (confirmedRevisions.TryGetValue(member.File.StorageId, out var revision) &&
+                            revision is { } confirmed)
+                        {
+                            member.SetObservedContentRevision(confirmed);
+                            BitmapLoader.RecordSelfMetadataWrite(member.File.StorageId.Value, confirmed);
+                        }
+                    }
+                }
+
                 var databaseSynced = !IsDatabaseRatingAvailable;
                 XmpRatingSnapshot? databaseSnapshot = null;
                 string? databaseReason = null;
                 if (IsDatabaseRatingAvailable)
                 {
-                    var (_, syncedSnapshot, syncedReason) = await WriteDatabaseRatingSerializedAsync(
-                        group, rating, sequence, origin, storageToken, dropIfSuperseded: false).ConfigureAwait(false);
-                    databaseSnapshot = syncedSnapshot;
-                    databaseReason = syncedReason;
+                    try
+                    {
+                        if (BeforeDatabaseSyncForTest is { } beforeDatabase)
+                            await beforeDatabase(group, rating).ConfigureAwait(false);
+                        (databaseSnapshot, databaseReason) = await WriteDatabaseRatingAsync(
+                            group, rating, origin, storageToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
+                    {
+                    }
+
                     databaseSynced = databaseSnapshot is not null;
                 }
 
-                if (await PublishRatingsAsync(
-                        group,
-                        sequence,
-                        result.VerifiedSources!,
-                        databaseSnapshot,
-                        IsDatabaseRatingAvailable && databaseSynced))
-                {
-                    _ = SyncRatingToDatabaseAsync(group.Representative, rating);
-                }
+                Volatile.Write(ref writeGate.LatestAppliedSequence, sequence);
+
+                if (AfterFileWriteBeforeReleaseGateForTest is { } afterFileWrite)
+                    await afterFileWrite(group, rating, result).ConfigureAwait(false);
+
+                ReleaseGate();
+
+                await PublishRatingsAsync(
+                    group,
+                    sequence,
+                    result.VerifiedSources!,
+                    databaseSnapshot,
+                    IsDatabaseRatingAvailable && databaseSynced).ConfigureAwait(false);
+                _ = SyncRatingToDatabaseAsync(group, writeGate, sequence, rating);
 
                 if (IsDatabaseRatingAvailable && !databaseSynced)
                 {
@@ -180,39 +314,85 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
             }
 
             LastRatingWriteError = result.FailureReason;
-            if (result.Outcome is RatingWriteOutcome.Canceled) return result.Outcome;
+            if (result.Outcome is RatingWriteOutcome.Canceled)
+            {
+                ReleaseGate();
+                return result.Outcome;
+            }
+
+            if (result.ExternalRevisionMismatch)
+            {
+                // 先失效旧像素/缩略图与会话缓存，再从磁盘重载每个成员的元数据与修订。
+                foreach (var member in group.Files)
+                    BitmapLoader.InvalidateStorage(member.File.StorageId.Value);
+                _sources.InvalidateMetadataCache(group.Files.Select(member => member.File.StorageId));
+                if (!storageToken.IsCancellationRequested)
+                {
+                    await UiDispatcher.InvokeAsync(_sources.CheckCurrentFolderAccessAsync).Unwrap().ConfigureAwait(false);
+                    if (!storageToken.IsCancellationRequested)
+                        await RefreshGroupAfterExternalRevisionAsync(group, sequence, storageToken).ConfigureAwait(false);
+                }
+
+                ReleaseGate();
+                var externalReason = result.FailureReason;
+                if (string.IsNullOrEmpty(externalReason))
+                {
+                    externalReason = StatusMessages.ReasonFor(
+                        StorageException.ChangedExternally(group.Representative.Name));
+                    LastRatingWriteError = externalReason;
+                }
+
+                await ReportRatingFailureAsync(
+                    file, rating, result.Outcome, externalReason,
+                    isPartial: result.Outcome == RatingWriteOutcome.Partial).ConfigureAwait(false);
+                return result.Outcome;
+            }
 
             // 文件格式不支持或无 canonical XMP 包：回退为仅写入星级数据库。
             var failureReason = result.FailureReason;
             if (IsDatabaseRatingAvailable && result.IsUnsupportedOnlyFailure)
             {
-                var (fallbackOutcome, snapshot, reason) = await WriteDatabaseRatingSerializedAsync(
-                    group, rating, sequence, origin, storageToken).ConfigureAwait(false);
-                if (fallbackOutcome == RatingWriteOutcome.Superseded)
+                if (IsGroupSuperseded(writeGate, sequence))
                 {
                     LastRatingWriteOutcome = RatingWriteOutcome.Superseded;
+                    ReleaseGate();
                     return RatingWriteOutcome.Superseded;
                 }
-                if (fallbackOutcome == RatingWriteOutcome.Canceled)
+
+                XmpRatingSnapshot? fallbackSnapshot = null;
+                string? fallbackReason = null;
+                try
+                {
+                    if (BeforeDatabaseSyncForTest is { } beforeDatabase)
+                        await beforeDatabase(group, rating).ConfigureAwait(false);
+                    (fallbackSnapshot, fallbackReason) = await WriteDatabaseRatingAsync(
+                        group, rating, origin, storageToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
                 {
                     LastRatingWriteOutcome = RatingWriteOutcome.Canceled;
+                    ReleaseGate();
                     return RatingWriteOutcome.Canceled;
                 }
-                if (snapshot is { } appliedSnapshot)
+
+                if (fallbackSnapshot is { } appliedSnapshot)
                 {
                     persisted = true;
+                    Volatile.Write(ref writeGate.LatestAppliedSequence, sequence);
+                    ReleaseGate();
                     await PublishDatabaseRatingAsync(group, appliedSnapshot, sequence).ConfigureAwait(false);
                     LastRatingWriteOutcome = RatingWriteOutcome.Applied;
-                    _ = SyncRatingToDatabaseAsync(group.Representative, rating);
+                    _ = SyncRatingToDatabaseAsync(group, writeGate, sequence, rating);
                     await RaiseRatingNoticeAsync(Strings.Status.RatingFallbackToDatabaseOnly)
                         .ConfigureAwait(false);
                     return RatingWriteOutcome.Applied;
                 }
 
-                failureReason = CombineFailure(failureReason, reason ?? Strings.Reason.Unknown);
+                failureReason = CombineFailure(failureReason, fallbackReason ?? Strings.Reason.Unknown);
             }
 
             LastRatingWriteError = failureReason;
+            ReleaseGate();
             if (!storageToken.IsCancellationRequested)
             {
                 await UiDispatcher.InvokeAsync(_sources.CheckCurrentFolderAccessAsync).Unwrap().ConfigureAwait(false);
@@ -238,6 +418,9 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
         }
         finally
         {
+            ReleaseGate();
+            if (groupGate is not null && group is not null)
+                UnregisterGroupGate(group.Id, groupGate);
             if (group is not null && sequence != 0)
             {
                 lock (_ratingRefreshLock)
@@ -251,21 +434,79 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
         }
     }
 
-    private bool IsRatingRequestSuperseded(PhotoGroup group, long sequence)
+    private static IReadOnlyList<StorageRevision> CollectExpectedRevisions(ImageFile member)
     {
-        lock (_ratingRefreshLock)
+        var revisions = new List<StorageRevision>();
+        void Add(StorageRevision? revision)
         {
-            if (_disposed) return true;
+            if (revision is { } value && !revisions.Contains(value)) revisions.Add(value);
+        }
+
+        foreach (var revision in BitmapLoader.GetActiveDisplayedRevisions(member.File.StorageId.Value))
+            Add(revision);
+        Add(member.ObservedContentRevision);
+        foreach (var revision in BitmapLoader.GetRecordedContentRevisions(member.File.StorageId.Value))
+            Add(revision);
+        return revisions;
+    }
+
+    private async Task RefreshGroupAfterExternalRevisionAsync(
+        PhotoGroup group,
+        long sequence,
+        CancellationToken storageToken)
+    {
+        _ = sequence;
+        foreach (var member in group.Files)
+        {
+            if (storageToken.IsCancellationRequested) return;
+            try
+            {
+                await member.RefreshMetadataAsync(storageToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (StorageException exception) when (exception.Error == StorageError.ObjectGone)
+            {
+                Log.LogDebug(exception, "[Rating] 外部修订刷新时文件已不存在: {FileName}", member.Name);
+            }
+            catch (Exception exception)
+            {
+                Log.LogWarning(exception, "[Rating] 外部修订刷新元数据失败: {FileName}", member.Name);
+            }
+        }
+
+        await UiDispatcher.InvokeAsync(() =>
+        {
+            if (_disposed) return;
             foreach (var member in group.Files)
             {
-                if (!_ratingRefreshVersions.TryGetValue(member.File.StorageId, out var current) ||
-                    current != sequence)
-                {
-                    return true;
-                }
+                UpdateSidecarIndex(member, member.RatingSources);
+                member.NotifyRatingSourcesChanged();
             }
+            _projection.RefreshRatingProjection();
+        }).ConfigureAwait(false);
 
-            return false;
+        var readings = new Dictionary<StorageItemId, IReadOnlyList<RatingSourceState>>();
+        foreach (var member in group.Files) readings[member.File.StorageId] = member.RatingSources;
+        await InvalidateIoMetadataCacheAsync(group.Files, readings).ConfigureAwait(false);
+    }
+
+    private bool IsGroupSuperseded(GroupWriteGate gate, long sequence)
+        => _disposed || sequence != Volatile.Read(ref gate.LatestSequence);
+
+    private void UnregisterGroupGate(string groupId, GroupWriteGate gate)
+    {
+        lock (_groupGatesLock)
+        {
+            gate.References--;
+            if (gate.References <= 0 &&
+                _groupGates.TryGetValue(groupId, out var current) &&
+                ReferenceEquals(current, gate))
+            {
+                _groupGates.Remove(groupId);
+            }
         }
     }
 
@@ -594,5 +835,17 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
         _disposed = true;
         lock (_ratingRefreshLock) _ratingRefreshVersions.Clear();
         StopDatabaseRatingBackfill();
+    }
+
+    /// <summary>同组评分写入的引用计数写闸：LatestSequence 用于入闸后 latest-wins 取代判定。</summary>
+    private sealed class GroupWriteGate
+    {
+        public SemaphoreSlim Semaphore { get; } = new(1, 1);
+        public SemaphoreSlim FeatureSync { get; } = new(1, 1);
+
+        public long LatestSequence;
+        public long LatestAppliedSequence;
+
+        public int References;
     }
 }

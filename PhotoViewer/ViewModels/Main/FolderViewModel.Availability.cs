@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
@@ -199,6 +200,8 @@ public partial class FolderViewModel
             if (!IsSessionActive(session)) return;
             // 单图模式在提交前已读完目标星级，没有后续后台首读。
             AreRatingsLoaded = true;
+            // 显式打开：失效同身份旧像素，避免展示上次会话的缓存产物。
+            BitmapLoader.InvalidateStorage(imageFile.File.StorageId.Value);
             PublishSnapshot(
                 session,
                 new List<ImageFile> { imageFile },
@@ -230,7 +233,7 @@ public partial class FolderViewModel
             return false;
         }
 
-        Log.LogError(exception, "[Folder] 枚举文件夹失败: {FolderStorageIdValue} —", folder.StorageId.Value);
+        Log.LogError(exception, "[Folder] 枚举文件夹失败 (tier={Tier})", folder.Profile.Tier);
         // STATE-02：打开失败必须让用户看见对象与原因，不能只写日志。
         _host.ReportOpenFailure(StatusMessages.FolderOpenFailed(folder.Name, exception));
 
@@ -281,6 +284,7 @@ public partial class FolderViewModel
     private async Task<bool> ReloadFileAsync(ImageFile imageFile)
     {
         imageFile.RatingSidecarIndex = null;
+        BitmapLoader.InvalidateStorage(imageFile.File.StorageId.Value);
         InvalidateMetadataCache([imageFile.File.StorageId]);
         try
         {

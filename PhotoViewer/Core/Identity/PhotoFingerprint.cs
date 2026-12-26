@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -11,7 +10,7 @@ namespace PhotoViewer.Core.Identity;
 /// </summary>
 public sealed class PhotoFingerprintInput
 {
-    /// <summary>文件名去扩展名（小写）。例如 "a6702747"。</summary>
+    /// <summary>原始文件名去扩展名（小写，仅剥离一次）。例如 "a6702747" 或 "dsc.001"。</summary>
     public string FilenameNoExt { get; init; } = "";
 
     /// <summary>
@@ -74,8 +73,8 @@ public static class PhotoFingerprint
     internal static string Canonicalize(PhotoFingerprintInput input)
     {
         var sb = new StringBuilder(96);
-        sb.Append("v1\0");
-        sb.Append(NormalizeFilename(input.FilenameNoExt)).Append('\0');
+        sb.Append("v2\0");
+        sb.Append(NormalizeStem(input.FilenameNoExt)).Append('\0');
         sb.Append(FormatWallClock(input.CaptureTime!.Value)).Append('\0');
         sb.Append(NormalizeSubSec(input.CaptureSubSec));
         return sb.ToString();
@@ -88,26 +87,11 @@ public static class PhotoFingerprint
     internal static string FormatWallClock(DateTime value)
         => value.ToString(WallTimeFormat, CultureInfo.InvariantCulture);
 
-    /// <summary>文件名去扩展名 + 小写归一。调用方已做去扩展，但保险处理一次。</summary>
-    private static string NormalizeFilename(string name)
-    {
-        if (string.IsNullOrEmpty(name)) return "";
-        var noExt = Path.GetFileNameWithoutExtension(name);
-        return noExt.ToLowerInvariant();
-    }
+    /// <summary>主文件名只做 trim + 小写；入口已剥离一次扩展名，这里不得再次剥离扩展名。</summary>
+    private static string NormalizeStem(string? stem)
+        => PhotoIdentityText.NormalizeStem(stem) ?? "";
 
     /// <summary>SubSec 字符串截取至毫秒精度（3 位），不足补零；空值原样。</summary>
     private static string NormalizeSubSec(string? subSec)
-    {
-        if (string.IsNullOrWhiteSpace(subSec)) return "";
-        var digits = new StringBuilder(3);
-        foreach (var c in subSec)
-        {
-            if (char.IsDigit(c)) digits.Append(c);
-            if (digits.Length == 3) break;
-        }
-        if (digits.Length == 0) return "";
-        while (digits.Length < 3) digits.Append('0');
-        return digits.ToString();
-    }
+        => PhotoIdentityText.NormalizeSubSec(subSec) ?? "";
 }

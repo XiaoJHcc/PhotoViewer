@@ -33,8 +33,8 @@ public static class DecodeScheduler
 
     private static readonly object _gate = new();
     // 队列中的工作项(key 唯一);_activeKeys 覆盖在队 + 在途,用于去重
-    private static readonly Dictionary<string, WorkItem> _queued = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> _activeKeys = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, WorkItem> _queued = new(StringComparer.Ordinal);
+    private static readonly HashSet<string> _activeKeys = new(StringComparer.Ordinal);
     private static readonly SemaphoreSlim _signal = new(0);
     // 可重建的全局停止源：宿主同进程退出再进入时由 Restart 换新，旧任务的 token 仍保持已取消。
     private static CancellationTokenSource _shutdownCts = new();
@@ -294,14 +294,14 @@ public static class DecodeScheduler
 
     /// <summary>
     /// 清空队列中 key 以指定后缀结尾的工作项(如 "#thumb" 清理全部待加载缩略图),返回清理数量。
-    /// 在途项不受影响。
+    /// 后缀比较按序数(Ordinal)执行,在途项不受影响。
     /// </summary>
     public static int ClearQueuedByKeySuffix(string keySuffix)
     {
         lock (_gate)
         {
             var keys = _queued.Keys
-                .Where(k => k.EndsWith(keySuffix, StringComparison.OrdinalIgnoreCase))
+                .Where(k => k.EndsWith(keySuffix, StringComparison.Ordinal))
                 .ToList();
             foreach (var k in keys)
             {
